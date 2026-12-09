@@ -2,18 +2,66 @@
 
 Flask と SQLite で、見積依頼から納品確認までを同じ案件 ID で追うローカルデモです。
 
-## 起動
+## 動作環境
+
+| 項目 | 必要なもの |
+| --- | --- |
+| 実行するPC | Python とブラウザを使えるローカルPC。確認済みの環境は Linux（x86_64） |
+| Python | 動作確認は Python 3.14.4。仮想環境に標準の `venv`、依存関係のインストールに `pip` を使用 |
+| Webアプリ | Flask 3.1系。画面は Jinja2、HTML、CSS、JavaScript で構成 |
+| データベース | Python 標準の `sqlite3` を使用。確認済みの SQLite は 3.46.1 |
+| ブラウザ | Chrome で一連の操作を確認済み。部署切り替えなどに JavaScript を使用 |
+| 通信 | 依存関係の初回インストール時にインターネット接続が必要。起動後は同じPCのブラウザから `localhost` に接続 |
+
+## セットアップ
+
+### 1. アプリを取得する
+
+Git が使える端末で、統合済みの `dev` ブランチを取得します。取得済みの場合は `app.py` と `requirements.txt` があるディレクトリで手順2から進めます。
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m flask --app app run
+git clone --branch dev https://github.com/f25ba055/FDE_team1.git
+cd FDE_team1
 ```
 
-Windows PowerShell では `.venv\Scripts\Activate.ps1` で仮想環境を有効化してください。ブラウザで [http://127.0.0.1:5000](http://127.0.0.1:5000) を開きます。
+### 2. 仮想環境を作成して起動する
 
-初回起動時にプロジェクト直下に `database.db` と架空の案件を1件作成します。再起動後も登録データを引き継ぎます。実在の顧客情報は入力しないでください。
+**macOS / Linux**
+
+```bash
+python3 --version
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m flask --app app run
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3 --version
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m flask --app app run
+```
+
+### 3. ブラウザで開く
+
+端末に `Running on http://127.0.0.1:5000` と表示されたら、[http://127.0.0.1:5000](http://127.0.0.1:5000) を開きます。ホームに印刷業務システムが表示され、初回起動時は「全体フロー」タブに架空の案件が1件表示されます。
+
+終了するときは、起動した端末で `Ctrl+C` を押します。次回は手順2の最後の起動コマンドで再開できます。
+
+### データの保存先
+
+初回起動時にプロジェクト直下へ `database.db` を作成します。このファイルに案件や工程が保存され、再起動後も登録済みデータを引き継ぎます。デモには架空の顧客情報を使ってください。
+
+### 起動できない場合
+
+| 症状 | 確認すること |
+| --- | --- |
+| Python コマンドが見つからない | Python が入っているか確認します。Windows で `py` が使えず `python` が使える場合は、手順2の最初の2行で `py -3` を `python` に置き換えます。 |
+| Flask が見つからない | 仮想環境の Python で `-m pip install -r requirements.txt` を再実行します。 |
+| ポート5000が使用中と表示される | 起動コマンドの末尾に `--port 5001` を加え、[http://127.0.0.1:5001](http://127.0.0.1:5001) を開きます。 |
+| SQLite ファイルを開けない | プロジェクトのディレクトリに書き込み権限があるか確認します。 |
 
 ## 操作の流れ
 
@@ -71,4 +119,4 @@ Windows PowerShell では `.venv\Scripts\Activate.ps1` で仮想環境を有効�
 
 ## テスト
 
-仮想環境を有効にした状態で `python -m unittest discover -s tests -v` を実行します。テストは一時的な SQLite データベースを使います。
+手順2と同じ仮想環境の Python に `-m unittest discover -s tests -v` を付けて実行します。テストは一時的な SQLite データベースを使います。
