@@ -1,0 +1,54 @@
+{#
+    schedule.html — 工程表(案件をまたいで、いつ・どの工程が動くかを見る)
+    設備や人の空きは案件をまたいで確認する必要があるので、この画面だけはすべての案件の工程を出す。
+    見るだけの画面。日付ごとのマスの中身(予定/作業中/完了)は app.py が決めて渡す。
+
+    app.py から受け取る変数
+        days : 表の列にする日付の一覧。各要素は label('12/10' など), weekday('水' など), holiday(休日なら true)
+        rows : 工程の一覧(1行 = 1工程)。各要素は
+               project_id, customer_name, product, process_name, department, status,
+               marks(days と同じ長さの一覧。各値は '' / '予定' / '作業中' / '完了')
+#}
+{% extends "base.html" %}
+{% set active_tab = 'schedule' %}
+{% block title %}工程表{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>工程表</h1>
+    <p class="hint">すべての案件の工程です(自部署の工程は太字)。</p>
+
+    {% if rows %}
+    <div class="schedule-wrap">
+    <table class="schedule">
+        <thead>
+            <tr>
+                <th>案件</th>
+                <th>工程</th>
+                <th>担当部署</th>
+                <th>進捗</th>
+                {% for day in days %}
+                    <th class="{% if day.holiday %}holiday{% endif %}">{{ day.label }}<br>{{ day.weekday }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr class="{% if row.department == current_department %}mine{% endif %}">
+                <td><a href="/projects/{{ row.project_id }}">{{ row.customer_name }}</a><br><span class="hint">{{ row.product }}</span></td>
+                <td>{{ row.process_name }}</td>
+                <td><span class="dept dept-{{ row.department }}">{{ row.department }}</span></td>
+                <td>{{ row.status }}</td>
+                {% for mark in row.marks %}
+                    <td class="mark mark-{{ mark }} {% if days[loop.index0].holiday %}holiday{% endif %}">{% if mark %}<span>{{ mark }}</span>{% endif %}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="empty">工程はまだありません。</p>
+    {% endif %}
+</section>
+{% endblock %}

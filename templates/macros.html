@@ -1,0 +1,16 @@
+{#
+    macros.html — 複数の画面で使う表示部品
+    使い方: {% from "macros.html" import flow_bar %}
+
+    flow_bar(steps, step_index)
+        業務フローのどこまで進んだかを横一列で表示する。
+        steps      : フローの段階名の一覧(app.py の flow_steps。例: ['受付', '納期確認', ...])
+        step_index : 案件がいまいる段階の番号(0始まり)。完了なら steps の長さと同じ値
+#}
+{% macro flow_bar(steps, step_index) %}
+<ol class="flow-bar">
+    {% for step in steps %}
+        <li class="{% if loop.index0 < step_index %}done{% elif loop.index0 == step_index %}current{% endif %}">{{ step }}</li>
+    {% endfor %}
+</ol>
+{% endmacro %}

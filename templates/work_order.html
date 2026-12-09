@@ -1,0 +1,70 @@
+{#
+    work_order.html — 作業指示書(印刷用)
+    現行の 作業指示書.xlsx と同じ並び(A列: 項目 / B列: 記入欄)で表示し、ブラウザの印刷で紙に出す。
+    印刷するとヘッダー・タブ・ボタンは消え、指示書だけが出る(style.css の @media print)。
+    引渡日・良品数・不良数は現場で手書きする欄なので、空欄で印刷する。
+
+    app.py から受け取る変数
+        work_order : 作業指示書の内容。各項目(DBにまだない項目は空でよい)
+            project_id(受注番号の代わりの案件ID), issued_date(発行日), sales_person(営業担当),
+            production_person(制作担当), customer_name, product, quantity(指示部数), paper(用紙),
+            finish_size(仕上がりサイズ), print_spec(印刷仕様), finishing(加工・外注指示),
+            data_file(入稿データ名), due_date(確定納期), delivery_place(納品先),
+            shortage_action(不足時の対応), split_note(分納指示), note(備考)
+
+    URL: GET /projects/<id>/work_order
+#}
+{% extends "base.html" %}
+{% set active_tab = 'work' %}
+{% block title %}作業指示書{% endblock %}
+
+{% block content %}
+{% set w = work_order %}
+<div class="print-actions no-print">
+    <a href="/projects/{{ w.project_id }}">← 案件に戻る</a>
+    <button type="button" class="primary" data-print>印刷する</button>
+</div>
+
+<section class="excel work-order-sheet">
+    <table class="excel-grid form-sheet">
+        <thead>
+            <tr><th class="corner"></th><th>A</th><th>B</th></tr>
+        </thead>
+        <tbody>
+            <tr><th class="row-no">1</th><td colspan="2" class="sheet-title">作業指示書</td></tr>
+            <tr><th class="row-no">2</th><td></td><td></td></tr>
+            <tr><th class="row-no">3</th><td class="header-cell">項目</td><td class="header-cell">記入欄</td></tr>
+            {% set rows = [
+                ('受注番号', w.project_id),
+                ('発行日', w.issued_date),
+                ('営業担当', w.sales_person),
+                ('制作担当', w.production_person),
+                ('顧客名', w.customer_name),
+                ('商品名', w.product),
+                ('指示部数', w.quantity),
+                ('用紙', w.paper),
+                ('仕上がりサイズ', w.finish_size),
+                ('印刷仕様', w.print_spec),
+                ('加工・外注指示', w.finishing),
+                ('入稿データ名', w.data_file),
+                ('確定納期', w.due_date),
+                ('納品先', w.delivery_place),
+                ('引渡日', none),
+                ('良品数', none),
+                ('不良数', none),
+                ('不足時の対応', w.shortage_action),
+                ('分納指示', w.split_note),
+                ('備考', w.note),
+            ] %}
+            {% for label, value in rows %}
+            <tr class="{% if label in ['引渡日', '良品数', '不良数'] %}handwrite{% endif %}">
+                <th class="row-no">{{ loop.index + 3 }}</th>
+                <td class="label-cell">{{ label }}</td>
+                <td>{{ value if value is not none else '' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="hint">引渡日・良品数・不良数は現場で手書きしてください(システムには入力しません)。</p>
+</section>
+{% endblock %}

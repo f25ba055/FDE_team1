@@ -1,0 +1,71 @@
+{#
+    ledgers.html — 台帳(Excel表示)
+    現行のExcelと同じ列で、システムのデータを Excel のシートのような見た目で表示する(互換性のため)。
+    手入力はしない。中身は案件データから作る。シートの切り替えは画面下のシート見出しで行う。
+
+    app.py から受け取る変数
+        sheets : シートの一覧(下の見出しに並べる)。各要素は key(URL用), name(表示名)
+        sheet  : 表示中のシート。key, name, headers(列見出しの一覧), rows(行の一覧。各行は headers と同じ並びの値の一覧)
+
+    列見出しは現行Excelに合わせて app.py 側で持つ(このテンプレートは並べるだけ)。現行の列:
+        受付台帳: 受付番号, 受付日, 顧客名, 営業担当, 商品名, 部数, 用紙, 希望納期, 回答納期, 状況, 備考
+        受注台帳: 受注番号, 受付番号, 見積番号, 受注日, 顧客名, 営業担当, 商品名, 部数, 用紙, 仕様, 確定納期, 入稿データ名, 納品先, 備考
+        工程表  : 受注番号, 案件名, 工程区分, 設備・外注先, 担当者, 予定開始日時, 予定終了日時, 実績終了日時, 状況, 備考
+        出荷台帳: 出荷番号, 受注番号, 出荷日, 顧客名, 納品先, 商品名, 分納回, 実出荷数, 配送業者, 追跡番号, 備考
+        納品明細: 受注番号, 商品名, 仕様, 受注部数, 今回納品数, 前回までの累計納品数, 残数, 納品日, 次回予定日, 備考
+    DBにまだない列は空欄で表示する。
+
+    URL: GET /ledgers?sheet=<key>
+#}
+{% extends "base.html" %}
+{% set active_tab = 'ledgers' %}
+{% block title %}台帳 {{ sheet.name }}{% endblock %}
+
+{% block content %}
+{% set letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}
+<section class="excel">
+    <div class="excel-bar">
+        <span class="excel-cell-name">A1</span>
+        <span class="excel-formula">{{ sheet.headers[0] if sheet.headers else '' }}</span>
+        <button type="button" class="excel-print no-print" data-print>印刷</button>
+    </div>
+
+    <div class="excel-grid-wrap">
+    <table class="excel-grid">
+        <thead>
+            <tr>
+                <th class="corner"></th>
+                {% for header in sheet.headers %}<th>{{ letters[loop.index0] }}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <th class="row-no">1</th>
+                {% for header in sheet.headers %}<td class="header-cell">{{ header }}</td>{% endfor %}
+            </tr>
+            {% for row in sheet.rows %}
+            <tr>
+                <th class="row-no">{{ loop.index + 1 }}</th>
+                {% for value in row %}
+                    <td class="{% if value is number %}num{% endif %}">{{ value if value is not none else '' }}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            {# Excelらしく、下に空の行を少し出しておく #}
+            {% for i in range(5) %}
+            <tr>
+                <th class="row-no">{{ sheet.rows | length + 2 + i }}</th>
+                {% for header in sheet.headers %}<td></td>{% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <nav class="excel-sheets no-print">
+        {% for s in sheets %}
+            <a href="/ledgers?sheet={{ s.key }}" class="{% if s.key == sheet.key %}active{% endif %}">{{ s.name }}</a>
+        {% endfor %}
+    </nav>
+</section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{#
+    base.html — すべての画面の共通部分(ヘッダー・タブ・部署切り替え・メッセージ)
+    各画面は {% extends "base.html" %} で継承し、{% block content %} に中身を書く。
+    どのタブを選択中にするかは、各画面で {% set active_tab = '〇〇' %} を書いて決める。
+
+    app.py から受け取る変数(全画面共通)
+        departments        : 部署名の一覧(例: ['営業', '制作', '経理', '出荷'])
+        current_department : 選択中の部署
+
+    担当者名・部署名などの仮データは、テンプレートに書かない。
+    すべて app.py(DB)から変数で受け取り、仮の値は1か所(サンプルデータ)にだけ置く。
+        pending_count      : 選択中の部署あての未対応の確認・承認依頼の件数
+        my_work_count      : 選択中の部署が対応する案件の件数
+
+    このテンプレートから送るフォーム
+        POST /department   department=部署名   … 部署の切り替え(デモ用。認証ではない)
+
+    タブ(画面)とURL
+        ホーム          GET /           index.html
+        作業            GET /work       work.html
+        確認・承認依頼  GET /requests   requests.html
+        全体フロー      GET /flow       flow.html
+        工程表          GET /schedule   schedule.html
+        台帳            GET /ledgers    ledgers.html
+#}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ホーム{% endblock %} | 印刷業務システム(モックアップ)</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="app-header no-print">
+        <a class="app-title" href="/">印刷業務システム<small>モックアップ</small></a>
+
+        <form class="department-switch" method="post" action="/department">
+            <label>
+                部署
+                <select name="department" data-autosubmit>
+                    {% for department in departments %}
+                        <option value="{{ department }}" {% if department == current_department %}selected{% endif %}>{{ department }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <noscript><button type="submit">切り替え</button></noscript>
+        </form>
+    </header>
+
+    <nav class="tabs no-print">
+        {% set tabs = [
+            ('home', '/', 'ホーム'),
+            ('work', '/work', current_department ~ 'の作業'),
+            ('requests', '/requests', '確認・承認依頼'),
+            ('flow', '/flow', '全体フロー'),
+            ('schedule', '/schedule', '工程表'),
+            ('ledgers', '/ledgers', '台帳(Excel表示)'),
+        ] %}
+        {% for key, url, label in tabs %}
+            <a href="{{ url }}" class="{% if key == active_tab %}active{% endif %}">
+                {{ label }}
+                {% if key == 'work' and my_work_count %}<span class="count">{{ my_work_count }}</span>{% endif %}
+                {% if key == 'requests' and pending_count %}<span class="count">{{ pending_count }}</span>{% endif %}
+            </a>
+        {% endfor %}
+    </nav>
+
+    <main>
+        {# app.py で flash() したメッセージ(登録しました/入力エラー など) #}
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <p class="flash {{ category }} no-print">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+{#
+    work.html — 選択中の部署の作業タブ
+    自部署の作業になっている案件を並べ、1件を選ぶと案件詳細(detail.html)で作業する。
+    営業はここから新しい案件を登録する(顧客からの見積依頼メールを見て入力)。
+
+    app.py から受け取る変数
+        flow_steps  : 業務フローの段階名の一覧
+        my_projects : 自部署が対応する案件(index.html と同じ項目)
+
+    このテンプレートから送るフォーム
+        POST /projects   … 案件の登録(営業のみ)
+            customer_name, product, spec, quantity, due_date, note
+#}
+{% extends "base.html" %}
+{% from "macros.html" import flow_bar %}
+{% set active_tab = 'work' %}
+{% block title %}{{ current_department }}の作業{% endblock %}
+
+{% block content %}
+{% if current_department == '営業' %}
+<section class="card">
+    <h2>案件を登録(見積依頼の受付)</h2>
+    <form method="post" action="/projects" class="form-grid">
+        <label>顧客名 <input name="customer_name" required></label>
+        <label>商品 <input name="product" required placeholder="例: 会社案内パンフレット"></label>
+        <label>仕様 <input name="spec" placeholder="例: A4 4色両面 中綴じ8ページ"></label>
+        <label>数量 <input name="quantity" type="number" min="1" required></label>
+        <label>希望納期 <input name="due_date" type="date" required></label>
+        <label class="wide">備考 <input name="note"></label>
+        <div class="buttons wide">
+            <button type="submit" class="primary">登録する</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="card">
+    <h2>{{ current_department }}の作業になっている案件</h2>
+    {% if my_projects %}
+    <table class="list">
+        <thead>
+            <tr><th>顧客名</th><th>商品</th><th>納期</th><th>状態</th><th>対応待ち</th><th>進捗</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for project in my_projects %}
+            <tr>
+                <td>{{ project.customer_name }}</td>
+                <td>{{ project.product }}</td>
+                <td>{{ project.due_date }}</td>
+                <td><span class="status">{{ project.status }}</span></td>
+                <td>{{ project.waiting }}</td>
+                <td>{{ flow_bar(flow_steps, project.step_index) }}</td>
+                <td><a class="button primary" href="/projects/{{ project.id }}">作業する</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">いま{{ current_department }}の作業になっている案件はありません。</p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,91 @@
+{#
+    index.html — ホーム(選択中の部署から見た「いまの状況」)
+        1. 自部署あての通知(未対応の確認・承認依頼)
+        2. 自部署の作業になっている案件 → 作業画面へ飛べる
+        3. それ以外の案件の進捗(見るだけ)
+
+    app.py から受け取る変数
+        flow_steps       : 業務フローの段階名の一覧(macros.html の flow_bar で使う)
+        pending_requests : 自部署あての未対応の依頼。各要素は
+                           id, project_id, customer_name, product, type, from_department, content, requested_at
+        my_projects      : 自部署が対応する案件。各要素は
+                           id, customer_name, product, due_date, status, waiting(対応待ちの内容), step_index
+        other_projects   : それ以外の案件。my_projects と同じ項目 + department(いま対応している部署)
+    どの案件が「自部署の作業」かは app.py が決める(業務ルールはPython側)。
+#}
+{% extends "base.html" %}
+{% from "macros.html" import flow_bar %}
+{% set active_tab = 'home' %}
+{% block title %}ホーム{% endblock %}
+
+{% block content %}
+<div class="home-grid">
+
+    {# ===== 1. 自部署あての通知 ===== #}
+    <section class="card notice">
+        <h2>{{ current_department }}あての通知 <span class="count">{{ pending_requests | length }}</span></h2>
+        {% if pending_requests %}
+        <ul class="notice-list">
+            {% for req in pending_requests %}
+            <li>
+                <span class="req-status req-未対応">{{ req.type }}</span>
+                <a href="/projects/{{ req.project_id }}">{{ req.customer_name }} {{ req.product }}</a>
+                <span class="hint">{{ req.from_department }}から / {{ req.requested_at }}</span>
+                <div class="notice-content">{{ req.content }}</div>
+            </li>
+            {% endfor %}
+        </ul>
+        <p><a href="/requests">確認・承認依頼の画面で回答する →</a></p>
+        {% else %}
+        <p class="empty">未対応の依頼はありません。</p>
+        {% endif %}
+    </section>
+
+    {# ===== 2. 自部署の作業になっている案件 ===== #}
+    <section class="card mine-card">
+        <h2>{{ current_department }}の作業になっている案件 <span class="count">{{ my_projects | length }}</span></h2>
+        {% if my_projects %}
+            {% for project in my_projects %}
+            <div class="project-row">
+                <div class="project-head">
+                    <b>{{ project.customer_name }} {{ project.product }}</b>
+                    <span class="status">{{ project.status }}</span>
+                    <span class="hint">納期 {{ project.due_date }}</span>
+                    <a class="button primary" href="/projects/{{ project.id }}">作業する</a>
+                </div>
+                {% if project.waiting %}<p class="waiting">対応待ち: {{ project.waiting }}</p>{% endif %}
+                {{ flow_bar(flow_steps, project.step_index) }}
+            </div>
+            {% endfor %}
+        {% else %}
+        <p class="empty">いま{{ current_department }}の作業になっている案件はありません。</p>
+        {% endif %}
+    </section>
+</div>
+
+{# ===== 3. それ以外の案件の進捗(見るだけ) ===== #}
+<section class="card">
+    <h2>ほかの部署で進行中の案件</h2>
+    {% if other_projects %}
+    <table class="list">
+        <thead>
+            <tr><th>顧客名</th><th>商品</th><th>納期</th><th>いま対応している部署</th><th>進捗</th></tr>
+        </thead>
+        <tbody>
+            {% for project in other_projects %}
+            <tr>
+                <td>{{ project.customer_name }}</td>
+                <td>{{ project.product }}</td>
+                <td>{{ project.due_date }}</td>
+                <td><span class="dept dept-{{ project.department }}">{{ project.department }}</span> {{ project.status }}</td>
+                <td>{{ flow_bar(flow_steps, project.step_index) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">ほかに進行中の案件はありません。</p>
+    {% endif %}
+    <p class="hint">すべての案件の流れは <a href="/flow">全体フロー</a> で確認できます。</p>
+</section>
+{% endblock %}
