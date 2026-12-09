@@ -1,12 +1,3 @@
-{#
-    flow.html — 全体フロー(すべての案件が業務フローのどこにいるかを一覧で見る)
-    行 = 案件、列 = フローの段階。いまいる段階に色を付ける。見るだけの画面。
-
-    app.py から受け取る変数
-        flow_steps : 業務フローの段階名の一覧
-        projects   : すべての案件。各要素は
-                     id, customer_name, product, due_date, status, department(いま対応する部署), step_index
-#}
 {% extends "base.html" %}
 {% set active_tab = 'flow' %}
 {% block title %}全体フロー{% endblock %}
@@ -21,7 +12,7 @@
         <thead>
             <tr>
                 <th>案件</th>
-                <th>納期</th>
+                <th>納期</th><th>状態</th>
                 {% for step in flow_steps %}<th>{{ step }}</th>{% endfor %}
             </tr>
         </thead>
@@ -29,12 +20,14 @@
             {% for project in projects %}
             <tr class="{% if project.department == current_department %}mine{% endif %}">
                 <th>
-                    {{ project.customer_name }}<br>
+                    <a href="{{ url_for('workflow.detail', project_id=project.id) }}">{{ project.customer_name }}</a><br>
                     <span class="hint">{{ project.product }}</span>
                 </th>
-                <td>{{ project.due_date }}</td>
+                <td>{{ project.due_date }}</td><td>{{ project.status }}</td>
                 {% for step in flow_steps %}
-                    {% if loop.index0 < project.step_index %}
+                    {% if loop.index0 == project.skipped_step %}
+                        <td>対象外</td>
+                    {% elif loop.index0 < project.step_index %}
                         <td class="done">✓</td>
                     {% elif loop.index0 == project.step_index %}
                         <td class="current dept-{{ project.department }}">{{ project.status }}</td>

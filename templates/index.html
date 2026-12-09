@@ -1,18 +1,3 @@
-{#
-    index.html — ホーム(選択中の部署から見た「いまの状況」)
-        1. 自部署あての通知(未対応の確認・承認依頼)
-        2. 自部署の作業になっている案件 → 作業画面へ飛べる
-        3. それ以外の案件の進捗(見るだけ)
-
-    app.py から受け取る変数
-        flow_steps       : 業務フローの段階名の一覧(macros.html の flow_bar で使う)
-        pending_requests : 自部署あての未対応の依頼。各要素は
-                           id, project_id, customer_name, product, type, from_department, content, requested_at
-        my_projects      : 自部署が対応する案件。各要素は
-                           id, customer_name, product, due_date, status, waiting(対応待ちの内容), step_index
-        other_projects   : それ以外の案件。my_projects と同じ項目 + department(いま対応している部署)
-    どの案件が「自部署の作業」かは app.py が決める(業務ルールはPython側)。
-#}
 {% extends "base.html" %}
 {% from "macros.html" import flow_bar %}
 {% set active_tab = 'home' %}
@@ -29,20 +14,24 @@
             {% for req in pending_requests %}
             <li>
                 <span class="req-status req-未対応">{{ req.type }}</span>
-                <a href="/projects/{{ req.project_id }}">{{ req.customer_name }} {{ req.product }}</a>
-                <span class="hint">{{ req.from_department }}から / {{ req.requested_at }}</span>
-                <div class="notice-content">{{ req.content }}</div>
+                {# 通知からは、その案件の作業画面の「確認・承認に回答」欄へ直接飛ぶ #}
+                <a href="{{ url_for('workflow.detail', project_id=req.project_id) }}#answer">{{ req.customer_name }} {{ req.product }}</a>
+                <span class="hint">{{ req.from_department }}から / {{ req.created_at }} UTC</span>
+                <div class="notice-content">{{ req.message }}</div>
             </li>
             {% endfor %}
         </ul>
-        <p><a href="/requests">確認・承認依頼の画面で回答する →</a></p>
+        <p class="hint">案件名を押すと回答欄が開きます。送った分も含めた一覧は <a href="{{ url_for('workflow.requests_page') }}">確認・承認</a> で見られます。</p>
         {% else %}
-        <p class="empty">未対応の依頼はありません。</p>
+        <p class="empty">未対応の確認・承認はありません。</p>
         {% endif %}
     </section>
 
     {# ===== 2. 自部署の作業になっている案件 ===== #}
     <section class="card mine-card">
+        {% if department == 'sales' %}
+        <p><a class="button primary" href="{{ url_for('workflow.work') }}#register">見積依頼を登録</a></p>
+        {% endif %}
         <h2>{{ current_department }}の作業になっている案件 <span class="count">{{ my_projects | length }}</span></h2>
         {% if my_projects %}
             {% for project in my_projects %}
@@ -54,7 +43,7 @@
                     <a class="button primary" href="/projects/{{ project.id }}">作業する</a>
                 </div>
                 {% if project.waiting %}<p class="waiting">対応待ち: {{ project.waiting }}</p>{% endif %}
-                {{ flow_bar(flow_steps, project.step_index) }}
+                {{ flow_bar(flow_steps, project.step_index, project.skipped_step) }}
             </div>
             {% endfor %}
         {% else %}
@@ -75,10 +64,10 @@
             {% for project in other_projects %}
             <tr>
                 <td>{{ project.customer_name }}</td>
-                <td>{{ project.product }}</td>
+                <td><a href="{{ url_for('workflow.detail', project_id=project.id) }}">{{ project.product }}</a></td>
                 <td>{{ project.due_date }}</td>
                 <td><span class="dept dept-{{ project.department }}">{{ project.department }}</span> {{ project.status }}</td>
-                <td>{{ flow_bar(flow_steps, project.step_index) }}</td>
+                <td>{{ flow_bar(flow_steps, project.step_index, project.skipped_step) }}</td>
             </tr>
             {% endfor %}
         </tbody>

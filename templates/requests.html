@@ -1,52 +1,34 @@
-{#
-    requests.html — 確認・承認依頼の一覧(選択中の部署あて)と回答
-
-    app.py から受け取る変数
-        requests : 選択中の部署あての依頼の一覧(未対応を先に並べる想定)。各要素は
-                   id, project_id, customer_name, product, type(依頼種別),
-                   from_department, content, answer, status(状態), requested_at, answered_at
-
-    このテンプレートから送るフォーム
-        POST /requests/<依頼id>/answer … 回答・承認・差し戻し
-            answer = 回答・コメント
-            result = 'answered'(回答) / 'approved'(承認) / 'rejected'(差し戻し)
-#}
 {% extends "base.html" %}
+{% from "macros.html" import answer_form %}
 {% set active_tab = 'requests' %}
-{% block title %}確認・承認依頼{% endblock %}
+{% block title %}確認・承認{% endblock %}
 
 {% block content %}
 <section class="card">
-    <h1>確認・承認依頼 <span class="sub">{{ current_department }}あて</span></h1>
-
-    {% if requests %}
-        {% for req in requests %}
-        <div class="request {% if req.status == '未対応' %}pending{% endif %}">
+    <h1>確認・承認 <span class="sub">{{ current_department }}の送受信</span></h1>
+    <p class="hint">受信未対応 {{ pending_count }} 件</p>
+    {% for req in project_requests %}
+        {% set can_answer = req.recipient == department and req.status == 'pending' %}
+        <article class="request{% if can_answer %} pending{% endif %}">
             <div class="request-head">
-                <span class="req-status req-{{ req.status }}">{{ req.status }}</span>
+                <span class="req-status req-{{ req.status_label }}">{{ req.status_label }}</span>
                 <b>{{ req.type }}</b>
-                <span>{{ req.from_department }}から</span>
-                <span class="hint">{{ req.requested_at }}</span>
+                <span>{{ req.from_department }} → {{ req.to_department }}</span>
+                <span class="hint">{{ req.created_at }} UTC</span>
+                {% if req.revision != req.current_revision %}<span class="hint">旧版 {{ req.revision }}</span>{% endif %}
             </div>
-            <p>
-                <a href="/projects/{{ req.project_id }}">案件 {{ req.project_id }}: {{ req.customer_name }} {{ req.product }}</a>
-            </p>
-            <p class="request-content">{{ req.content }}</p>
-
-            {% if req.status == '未対応' %}
-            <form method="post" action="/requests/{{ req.id }}/answer" class="form-row">
-                <label class="grow">回答・コメント <input name="answer" placeholder="例: 12/25 なら対応できます"></label>
-                <button type="submit" name="result" value="answered" class="primary">回答する</button>
-                <button type="submit" name="result" value="approved">承認</button>
-                <button type="submit" name="result" value="rejected" data-confirm="差し戻しますか?">差し戻し</button>
-            </form>
-            {% else %}
-            <p class="answer">回答: {{ req.answer or '(なし)' }} <span class="hint">{{ req.answered_at }}</span></p>
+            <p><a href="{{ url_for('workflow.detail', project_id=req.project_id) }}">案件 {{ req.project_id }} {{ req.customer_name }} {{ req.product }}</a></p>
+            <p class="request-content">{{ req.message }}</p>
+            {% if can_answer %}
+                {{ answer_form(req, req.requested_due_date) }}
+            {% elif req.answered_at %}
+                <p class="answer multiline">{{ req.response or '' }}</p>
+                {% if req.confirmed_due_date %}<p>回答納期 {{ req.confirmed_due_date }}</p>{% endif %}
+                <p class="hint">回答日時 {{ req.answered_at }} UTC</p>
             {% endif %}
-        </div>
-        {% endfor %}
+        </article>
     {% else %}
-    <p class="empty">{{ current_department }}あての依頼はありません。</p>
-    {% endif %}
+        <p class="empty">{{ current_department }}の確認・承認はありません。</p>
+    {% endfor %}
 </section>
 {% endblock %}

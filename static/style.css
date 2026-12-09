@@ -268,3 +268,14 @@ a.button.primary { border-color: #2f5f9e; background: #2f5f9e; color: #fff; font
     /* Excelと同じく、列記号(A,B…)と行番号は印刷しない */
     .excel-grid thead, .excel-grid .row-no { display: none; }
 }
+
+.multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mark-登録 span { background: #dde7f5; color: #2f5f9e; }
+.mark-開始 span { background: #e0a800; color: #fff; font-weight: bold; }
+.excel-sheets { flex-wrap: wrap; }
+
+
+/* ---- 工程表の今日の列・作業画面の回答欄 ---- */
+
+.schedule th.today, .schedule td.today { box-shadow: inset 2px 0 0 #c9302c, inset -2px 0 0 #c9302c; }
+.answer-card { border-top: 4px solid #c9302c; }

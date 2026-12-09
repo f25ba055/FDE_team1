@@ -1,213 +1,215 @@
-{#
-    detail.html — 案件詳細(1つの案件IDの情報を全部署で共有する画面)
-    担当部署の人にだけ編集欄を出す。ほかの部署には同じ情報を読むだけで見せる。
-    (編集の制限は app.py の更新処理でもかける。ここは画面側の表示だけ)
-
-    app.py から受け取る変数
-        flow_steps: 業務フローの段階名の一覧
-        project   : 案件。id, customer_name, product, spec, quantity, due_date, note,
-                    status(状態), department(いま対応する部署), step_index(フローの段階番号),
-                    created_at, updated_at
-        processes : この案件の工程の一覧。各要素は
-                    id, name(工程名), department(担当部署), status(進捗), started_at, finished_at
-        requests  : この案件の確認・承認依頼の一覧。各要素は
-                    id, type(依頼種別), from_department, to_department, content, answer,
-                    status(状態), requested_at, answered_at
-        shipments : この案件の出荷の一覧。各要素は id, quantity, ship_date
-
-    このテンプレートから送るフォーム
-        POST /projects/<id>/edit      … 案件情報の更新(営業のみ)
-            customer_name, product, spec, quantity, due_date, note
-        POST /processes/<工程id>      … 工程の開始・完了(その工程の担当部署のみ)
-            action = 'start' または 'finish'
-        POST /projects/<id>/requests  … 確認・承認依頼を出す(依頼元 = 選択中の部署)
-            type, to_department, content
-        POST /projects/<id>/shipments … 出荷の登録(出荷のみ)
-            quantity, ship_date
-#}
 {% extends "base.html" %}
-{% from "macros.html" import flow_bar %}
-{% set active_tab = 'work' %}
-{% block title %}{{ project.product }}{% endblock %}
-
+{% from "macros.html" import answer_form, flow_bar %}
+{% set active_tab = "work" %}
+{% block title %}案件 #{{ project.id }}{% endblock %}
 {% block content %}
-{# この画面はこの1案件の情報だけを出す(ほかの案件は見せない) #}
-<p class="breadcrumb"><a href="/work">{{ current_department }}の作業</a> › 案件 {{ project.id }}</p>
-
-<section class="card">
+  <p class="breadcrumb"><a href="{{ url_for('workflow.work') }}">{{ current_department }}の作業</a> › 案件 {{ project.id }}</p>
+  <section class="card">
     <div class="detail-head">
-        <h1>{{ project.customer_name }} <span class="sub">{{ project.product }}</span></h1>
-        <div>
-            <span class="status">{{ project.status }}</span>
-            <span class="dept dept-{{ project.department }}">{{ project.department }}が対応</span>
-        </div>
+      <h1>{{ project.customer }} <span class="sub">{{ project.product }}</span></h1>
+      {% if process %}
+        <span class="status">{{ steps[process.step][0] }}</span>
+        <span class="dept dept-{{ departments[owner] }}">{{ departments[owner] }}{{ 'が進行中' if process.status == 'in_progress' else 'の対応待ち' }}</span>
+      {% else %}
+        <span class="status">納品完了</span>
+      {% endif %}
     </div>
-    {{ flow_bar(flow_steps, project.step_index) }}
-    <p class="hint">案件ID {{ project.id }} / 登録 {{ project.created_at }} / 最終更新 {{ project.updated_at }}</p>
-</section>
+    {{ flow_bar(flow_steps, step_index, skipped_step) }}
+    <p class="hint">案件ID {{ project.id }} ／ 登録 {{ project.created_at }} UTC</p>
+  </section>
 
-
-{# ===== 案件情報(営業が管理) ===== #}
-<section class="card">
-    <h2>案件情報 <span class="owner">管理: 営業</span></h2>
-
-    {% if current_department == '営業' %}
-    <form method="post" action="/projects/{{ project.id }}/edit" class="form-grid">
-        <label>顧客名 <input name="customer_name" value="{{ project.customer_name }}" required></label>
-        <label>商品 <input name="product" value="{{ project.product }}" required></label>
-        <label>仕様 <input name="spec" value="{{ project.spec }}"></label>
-        <label>数量 <input name="quantity" type="number" min="1" value="{{ project.quantity }}" required></label>
-        <label>納期 <input name="due_date" type="date" value="{{ project.due_date }}" required></label>
-        <label class="wide">備考 <input name="note" value="{{ project.note }}"></label>
-        <p class="hint wide">仕様・数量・納期を変えると、変更前の確認・承認は無効になります。</p>
-        <div class="buttons wide">
-            <button type="submit" class="primary">更新する</button>
-        </div>
-    </form>
-    {% else %}
-    <table class="kv">
-        <tr><th>顧客名</th><td>{{ project.customer_name }}</td></tr>
-        <tr><th>商品</th><td>{{ project.product }}</td></tr>
-        <tr><th>仕様</th><td>{{ project.spec }}</td></tr>
-        <tr><th>数量</th><td>{{ project.quantity }}</td></tr>
-        <tr><th>納期</th><td>{{ project.due_date }}</td></tr>
-        <tr><th>備考</th><td>{{ project.note }}</td></tr>
-    </table>
-    {% endif %}
-</section>
-
-
-{# ===== 電子作業指示書(案件情報と工程から表示するだけ。入力欄はない) ===== #}
-<section class="card work-order">
+  <section class="card work-order">
     <h2>電子作業指示書</h2>
+    {% if process and process.step in ('due', 'quote', 'approval', 'order') %}
+      <p class="hint">受注登録前の内容です。</p>
+    {% endif %}
     <table class="kv">
-        <tr><th>案件ID</th><td>{{ project.id }}</td></tr>
-        <tr><th>顧客名</th><td>{{ project.customer_name }}</td></tr>
-        <tr><th>商品</th><td>{{ project.product }}</td></tr>
-        <tr><th>仕様</th><td>{{ project.spec }}</td></tr>
-        <tr><th>数量</th><td>{{ project.quantity }}</td></tr>
-        <tr><th>納期</th><td>{{ project.due_date }}</td></tr>
-        <tr><th>備考</th><td>{{ project.note }}</td></tr>
+      <tr><th scope="row">顧客名</th><td>{{ project.customer }}</td></tr>
+      <tr><th scope="row">商品</th><td>{{ project.product }}</td></tr>
+      <tr><th scope="row">仕様（用紙・加工など）</th><td class="multiline">{{ project.specifications }}</td></tr>
+      <tr><th scope="row">数量</th><td>{{ project.quantity }}</td></tr>
+      <tr><th scope="row">希望納期</th><td>{{ project.requested_due_date }}</td></tr>
+      <tr><th scope="row">回答納期</th><td>{{ confirmed_due.confirmed_due_date if confirmed_due else '回答待ち' }}</td></tr>
+      {% if not process or process.step in ('production', 'shipping', 'delivery') %}
+        <tr><th scope="row">注文番号</th><td>{{ project.order_number }}</td></tr>
+        <tr><th scope="row">納品先</th><td>{{ project.delivery_address }}</td></tr>
+      {% endif %}
+      {% if project.note %}
+        <tr><th scope="row">備考</th><td class="multiline">{{ project.note }}</td></tr>
+      {% endif %}
     </table>
-    <p class="hint">案件情報が更新されると、この指示書にもそのまま反映されます。</p>
-    <div class="buttons">
-        <a class="button primary" href="/projects/{{ project.id }}/work_order">作業指示書を印刷用に開く</a>
-    </div>
-</section>
+    <p><a class="button" href="{{ url_for('workflow.work_order', project_id=project.id) }}">作業指示書を印刷用に開く</a></p>
+  </section>
 
+  {% if shipment %}
+    <section class="card">
+      <h2>出荷実績</h2>
+      <dl>
+        <dt>出荷日</dt><dd>{{ shipment.shipped_on }}</dd>
+        <dt>出荷数量</dt><dd>{{ shipment.quantity }}</dd>
+        {% if shipment.carrier %}
+          <dt>配送業者</dt><dd>{{ shipment.carrier }}</dd>
+        {% endif %}
+        {% if shipment.tracking_number %}
+          <dt>追跡番号</dt><dd>{{ shipment.tracking_number }}</dd>
+        {% endif %}
+      </dl>
+    </section>
+  {% endif %}
 
-{# ===== 工程(各工程の担当部署が開始・完了を記録する) ===== #}
-<section class="card">
-    <h2>工程</h2>
-    {% if processes %}
-    <table class="list">
-        <thead>
-            <tr><th>工程名</th><th>担当部署</th><th>進捗</th><th>開始</th><th>完了</th><th></th></tr>
-        </thead>
-        <tbody>
-            {% for process in processes %}
-            <tr>
-                <td>{{ process.name }}</td>
-                <td><span class="dept dept-{{ process.department }}">{{ process.department }}</span></td>
-                <td>{{ process.status }}</td>
-                <td>{{ process.started_at or '' }}</td>
-                <td>{{ process.finished_at or '' }}</td>
-                <td>
-                    {% if process.department == current_department %}
-                    <form method="post" action="/processes/{{ process.id }}" class="inline">
-                        {% if not process.started_at %}
-                            <button type="submit" name="action" value="start">開始</button>
-                        {% elif not process.finished_at %}
-                            <button type="submit" name="action" value="finish" class="primary">完了</button>
-                        {% endif %}
+  {% if current_request and current_request.status == 'pending' and department == current_request.recipient %}
+    {# ホームの通知・確認・承認の画面から「#answer」でここへ飛んでくる #}
+    <section class="card answer-card" id="answer">
+      <h2>確認・承認に回答 <span class="sub">{{ current_request.type }}（{{ current_request.from_department }}から）</span></h2>
+      <p class="multiline">{{ current_request.message }}</p>
+      {% if current_request.kind == 'confirmation' %}
+        <p class="hint">設備・外注先の空きは <a href="{{ url_for('workflow.schedule') }}">工程表</a> で確認できます。</p>
+      {% endif %}
+      {{ answer_form(current_request, project.requested_due_date) }}
+    </section>
+  {% elif process and department == owner %}
+    <section class="card">
+      <h2>進捗の更新</h2>
+      <form method="post" action="{{ url_for('workflow.update_progress', project_id=project.id) }}" class="form-row">
+        <input type="hidden" name="process_id" value="{{ process.id }}">
+        {% if process.step == 'due' %}
+          <input type="hidden" name="request_id" value="{{ current_request.id }}">
+          <p><label>再依頼の内容<br><textarea name="message" rows="3" maxlength="1000" required></textarea></label></p>
+          <button class="primary" name="action" value="retry_due">納期確認を再依頼</button>
+        {% elif process.step == 'quote' %}
+          <p><label>値引き承認の要否
+            <select name="approval" required>
+              <option value="">選択してください</option>
+              <option value="not_required">不要</option>
+              <option value="required">必要</option>
+            </select>
+          </label></p>
+          <p><label>承認依頼の内容（承認が必要な場合は必須）<br>
+            <textarea name="message" rows="3" maxlength="1000"></textarea>
+          </label></p>
+          <button class="primary" name="action" value="quote">見積の処理を進める</button>
+        {% elif process.step == 'order' %}
+          <p><label>注文番号 <input name="order_number" value="{{ project.order_number or '' }}" maxlength="300" required></label></p>
+          <p><label>納品先 <input name="delivery_address" value="{{ project.delivery_address or '' }}" maxlength="300" required></label></p>
+          <button class="primary" name="action" value="order">顧客の発注を確認して受注登録</button>
+        {% elif process.step == 'production' %}
+          {% if process.status == 'in_progress' %}
+            <button class="primary" name="action" value="finish_production">印刷・加工を完了</button>
+          {% else %}
+            <button class="primary" name="action" value="start_production">印刷・加工を開始</button>
+          {% endif %}
+        {% elif process.step == 'shipping' %}
+          <p><label>出荷数量 <input type="number" name="quantity" value="{{ project.quantity }}" min="1" max="{{ project.quantity }}" required></label></p>
+          <p><label>出荷日 <input type="date" name="shipped_on" value="{{ today }}" required></label></p>
+          <p><label>配送業者 <input name="carrier" maxlength="300"></label></p>
+          <p><label>追跡番号 <input name="tracking_number" maxlength="300"></label></p>
+          <button class="primary" name="action" value="ship">出荷を登録</button>
+        {% elif process.step == 'delivery' %}
+          <button class="primary" name="action" value="deliver">顧客への納品を確認</button>
+        {% endif %}
+      </form>
+    </section>
+  {% endif %}
+
+  {# ===== 工程予定(制作が入力。工程表タブに全案件分が並ぶ) ===== #}
+  {% if schedules or can_plan %}
+    <section class="card" id="schedules">
+      <h2>工程予定 <span class="owner">入力: 制作</span></h2>
+      {% if schedules %}
+        <table class="list">
+          <thead><tr><th>工程区分</th><th>設備・外注先</th><th>担当者</th><th>予定開始</th><th>予定終了</th>{% if can_plan %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for item in schedules %}
+              <tr>
+                <td>{{ item.process_name }}</td>
+                <td>{{ item.facility }}</td>
+                <td>{{ item.person }}</td>
+                <td>{{ item.planned_start | replace('T', ' ') }}</td>
+                <td>{{ item.planned_end | replace('T', ' ') }}</td>
+                {% if can_plan %}
+                  <td>
+                    <form method="post" action="{{ url_for('workflow.delete_schedule', schedule_id=item.id) }}" class="inline">
+                      <button type="submit" data-confirm="この工程予定を削除しますか？">削除</button>
                     </form>
-                    {% endif %}
-                </td>
-            </tr>
+                  </td>
+                {% endif %}
+              </tr>
             {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <p class="empty">工程はまだありません。</p>
-    {% endif %}
-</section>
+          </tbody>
+        </table>
+      {% else %}
+        <p class="empty">工程予定はまだありません。</p>
+      {% endif %}
 
-
-{# ===== 確認・承認依頼(回答は「確認・承認依頼」画面で行う) ===== #}
-<section class="card">
-    <h2>確認・承認依頼</h2>
-    {% if requests %}
-    <table class="list">
-        <thead>
-            <tr><th>依頼日時</th><th>種別</th><th>依頼元 → 依頼先</th><th>内容</th><th>状態</th><th>回答</th><th>回答日時</th></tr>
-        </thead>
-        <tbody>
-            {% for req in requests %}
-            <tr class="{% if req.to_department == current_department and req.status == '未対応' %}mine{% endif %}">
-                <td>{{ req.requested_at }}</td>
-                <td>{{ req.type }}</td>
-                <td>{{ req.from_department }} → {{ req.to_department }}</td>
-                <td>{{ req.content }}</td>
-                <td><span class="req-status req-{{ req.status }}">{{ req.status }}</span></td>
-                <td>{{ req.answer or '' }}</td>
-                <td>{{ req.answered_at or '' }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    <p class="hint">自部署あての未対応の依頼は <a href="/requests">確認・承認依頼</a> の画面で回答します。</p>
-    {% else %}
-    <p class="empty">依頼はまだありません。</p>
-    {% endif %}
-
-    <h3>依頼を出す(依頼元: {{ current_department }})</h3>
-    <form method="post" action="/projects/{{ project.id }}/requests" class="form-grid">
-        <label>依頼種別
-            {# 種別は仮。業務ルールが決まったら見直す #}
-            <select name="type" required>
-                <option>納期確認</option>
-                <option>値引き承認</option>
-                <option>仕様確認</option>
-                <option>その他</option>
+      {% if can_plan %}
+        <form method="post" action="{{ url_for('workflow.add_schedule', project_id=project.id) }}" class="form-row">
+          <label>工程区分
+            <select name="process_name" required>
+              {% for kind in process_kinds %}<option>{{ kind }}</option>{% endfor %}
             </select>
-        </label>
-        <label>依頼先
-            <select name="to_department" required>
-                {% for department in departments if department != current_department %}
-                    <option>{{ department }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        <label class="wide">内容 <textarea name="content" rows="2" required></textarea></label>
-        <div class="buttons wide">
-            <button type="submit" class="primary">依頼する</button>
-        </div>
-    </form>
-</section>
+          </label>
+          <label>設備・外注先 <input name="facility" maxlength="300" required></label>
+          <label>担当者 <input name="person" maxlength="300"></label>
+          <label>予定開始 <input type="datetime-local" name="planned_start" required></label>
+          <label>予定終了 <input type="datetime-local" name="planned_end" required></label>
+          <button type="submit" class="primary">工程予定を追加</button>
+        </form>
+        <p class="hint">部数が足りず刷り直すときも、ここに工程予定を追加します。空きは <a href="{{ url_for('workflow.schedule') }}">工程表</a> で確認できます。</p>
+      {% endif %}
+    </section>
+  {% endif %}
 
+  {% if department == 'sales' and process and not shipment %}
+    <section class="card">
+      <details>
+        <summary>案件情報を編集</summary>
+        <p>内容を変更すると、制作の納期確認からやり直します。</p>
+        <form method="post" action="{{ url_for('workflow.edit_project', project_id=project.id) }}" class="form-grid">
+          <input type="hidden" name="revision" value="{{ project.revision }}">
+          {% include 'project_fields.html' %}
+          <div class="buttons wide"><button type="submit" class="primary">変更して納期確認を依頼</button></div>
+        </form>
+      </details>
+    </section>
+  {% endif %}
 
-{# ===== 出荷(出荷担当が管理) ===== #}
-<section class="card">
-    <h2>出荷 <span class="owner">管理: 出荷</span></h2>
-    {% if shipments %}
+  <section class="card">
+    <h2>確認・承認の履歴</h2>
     <table class="list">
-        <thead><tr><th>出荷日</th><th class="num">出荷数量</th></tr></thead>
-        <tbody>
-            {% for shipment in shipments %}
-            <tr><td>{{ shipment.ship_date }}</td><td class="num">{{ shipment.quantity }}</td></tr>
-            {% endfor %}
-        </tbody>
+      <thead><tr><th>依頼日時</th><th>種別・依頼先</th><th>内容</th><th>状態</th><th>回答</th></tr></thead>
+      <tbody>
+        {% for item in project_requests %}
+          <tr>
+            <td>{{ item.created_at }} UTC</td>
+            <td>{{ item.type }}<br>{{ item.from_department }} → {{ item.to_department }}</td>
+            <td class="multiline">{{ item.message }}</td>
+            <td>
+              <span class="req-status req-{{ item.status_label }}">{{ item.status_label }}</span>
+              {% if item.revision != project.revision %}<br>旧版 {{ item.revision }}{% endif %}
+            </td>
+            <td class="multiline">{% if item.confirmed_due_date %}回答納期 {{ item.confirmed_due_date }}<br>{% endif %}{{ item.response or '' }}{% if item.answered_at %}<br>{{ item.answered_at }} UTC{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
     </table>
-    {% else %}
-    <p class="empty">出荷はまだありません。</p>
-    {% endif %}
+  </section>
 
-    {% if current_department == '出荷' %}
-    <form method="post" action="/projects/{{ project.id }}/shipments" class="form-row">
-        <label>出荷数量 <input name="quantity" type="number" min="1" required></label>
-        <label>出荷日 <input name="ship_date" type="date" required></label>
-        <button type="submit" class="primary">出荷を登録</button>
-    </form>
-    {% endif %}
-</section>
+  <section class="card">
+    <h2>進捗の履歴</h2>
+    <table class="list">
+      <thead><tr><th>案件の版</th><th>工程</th><th>状態</th><th>登録日時</th><th>開始日時</th><th>終了日時</th></tr></thead>
+      <tbody>
+        {% for item in history %}
+          <tr>
+            <td>{{ item.revision }}</td>
+            <td>{{ steps[item.step][0] }}</td>
+            <td>{{ process_status[item.status] }}</td>
+            <td>{{ item.created_at }} UTC</td>
+            <td>{{ item.started_at ~ ' UTC' if item.started_at else '—' }}</td>
+            <td>{{ item.finished_at ~ ' UTC' if item.finished_at else '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
 {% endblock %}

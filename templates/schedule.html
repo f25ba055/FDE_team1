@@ -1,13 +1,15 @@
 {#
-    schedule.html — 工程表(案件をまたいで、いつ・どの工程が動くかを見る)
-    設備や人の空きは案件をまたいで確認する必要があるので、この画面だけはすべての案件の工程を出す。
-    見るだけの画面。日付ごとのマスの中身(予定/作業中/完了)は app.py が決めて渡す。
+    schedule.html — 工程表(制作が入力した工程予定を、案件をまたいで日付ごとに見る)
+    納期確認のときに、設備・外注先や担当者の空きを確認するための画面。見るだけ。
+    工程予定の入力は、印刷・加工の段階の案件を制作が開いた作業画面(detail.html)で行う。
 
     app.py から受け取る変数
-        days : 表の列にする日付の一覧。各要素は label('12/10' など), weekday('水' など), holiday(休日なら true)
-        rows : 工程の一覧(1行 = 1工程)。各要素は
-               project_id, customer_name, product, process_name, department, status,
-               marks(days と同じ長さの一覧。各値は '' / '予定' / '作業中' / '完了')
+        days      : 表の列にする日付の一覧。各要素は label('12/10' など), weekday, holiday(休日なら true), today(今日なら true)
+        rows      : 工程予定の一覧(1行 = 1つの工程予定)。各要素は
+                    project_id, customer_name, product, order_number, process_name(工程区分), facility(設備・外注先),
+                    person(担当者), planned_start, planned_end, schedule_status('予定' / '作業中' / '完了'),
+                    marks(days と同じ長さの一覧。予定の期間に入る日は schedule_status、それ以外は '')
+        unplanned : 印刷・加工の段階なのに、工程予定がまだない案件。各要素は id, customer_name, product
 #}
 {% extends "base.html" %}
 {% set active_tab = 'schedule' %}
@@ -16,7 +18,7 @@
 {% block content %}
 <section class="card">
     <h1>工程表</h1>
-    <p class="hint">すべての案件の工程です(自部署の工程は太字)。</p>
+    <p class="hint">すべての案件の工程予定です。設備・外注先や担当者の空きを確認できます。</p>
 
     {% if rows %}
     <div class="schedule-wrap">
@@ -24,23 +26,27 @@
         <thead>
             <tr>
                 <th>案件</th>
-                <th>工程</th>
-                <th>担当部署</th>
-                <th>進捗</th>
+                <th>工程区分</th>
+                <th>設備・外注先</th>
+                <th>担当者</th>
+                <th>状況</th>
+                <th>予定</th>
                 {% for day in days %}
-                    <th class="{% if day.holiday %}holiday{% endif %}">{{ day.label }}<br>{{ day.weekday }}</th>
+                    <th class="{% if day.holiday %}holiday{% endif %}{% if day.today %} today{% endif %}">{{ day.label }}<br>{{ day.weekday }}</th>
                 {% endfor %}
             </tr>
         </thead>
         <tbody>
             {% for row in rows %}
-            <tr class="{% if row.department == current_department %}mine{% endif %}">
-                <td><a href="/projects/{{ row.project_id }}">{{ row.customer_name }}</a><br><span class="hint">{{ row.product }}</span></td>
+            <tr>
+                <td><a href="{{ url_for('workflow.detail', project_id=row.project_id) }}#schedules">{{ row.customer_name }}</a><br><span class="hint">{{ row.product }}</span></td>
                 <td>{{ row.process_name }}</td>
-                <td><span class="dept dept-{{ row.department }}">{{ row.department }}</span></td>
-                <td>{{ row.status }}</td>
+                <td>{{ row.facility }}</td>
+                <td>{{ row.person }}</td>
+                <td><span class="mark-{{ row.schedule_status }}"><span>{{ row.schedule_status }}</span></span></td>
+                <td class="hint">{{ row.planned_start | replace('T', ' ') }}<br>〜 {{ row.planned_end | replace('T', ' ') }}</td>
                 {% for mark in row.marks %}
-                    <td class="mark mark-{{ mark }} {% if days[loop.index0].holiday %}holiday{% endif %}">{% if mark %}<span>{{ mark }}</span>{% endif %}</td>
+                    <td class="mark mark-{{ mark }}{% if days[loop.index0].holiday %} holiday{% endif %}{% if days[loop.index0].today %} today{% endif %}">{% if mark %}<span>{{ mark }}</span>{% endif %}</td>
                 {% endfor %}
             </tr>
             {% endfor %}
@@ -48,7 +54,19 @@
     </table>
     </div>
     {% else %}
-    <p class="empty">工程はまだありません。</p>
+    <p class="empty">工程予定はまだありません。</p>
     {% endif %}
 </section>
+
+{% if unplanned %}
+<section class="card">
+    <h2>工程予定がまだ入っていない案件</h2>
+    <p class="hint">印刷・加工の段階に進んでいる案件です。制作が作業画面で工程予定を入力します。</p>
+    <ul>
+        {% for project in unplanned %}
+            <li><a href="{{ url_for('workflow.detail', project_id=project.id) }}#schedules">{{ project.customer_name }} {{ project.product }}</a></li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,6 @@
+<label>顧客名 <input name="customer_name" value="{{ project.customer if project is defined else '' }}" maxlength="300" required></label>
+<label>商品 <input name="product" value="{{ project.product if project is defined else '' }}" maxlength="300" required></label>
+<label>数量 <input name="quantity" type="number" min="1" max="999999999" value="{{ project.quantity if project is defined else '' }}" required></label>
+<label>希望納期 <input name="due_date" type="date" value="{{ project.requested_due_date if project is defined else '' }}" required></label>
+<label class="wide">仕様 <textarea name="spec" rows="3" maxlength="4000" required>{{ project.specifications if project is defined else '' }}</textarea></label>
+<label class="wide">備考 <textarea name="note" rows="2" maxlength="1000">{{ project.note if project is defined else '' }}</textarea></label>

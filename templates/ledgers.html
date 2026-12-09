@@ -5,7 +5,7 @@
 
     シートは2種類ある
         一覧型(kind = 'list') : 受付台帳・受注台帳・工程表・出荷台帳・単価表
-            1行目が見出し、2行目から1件ずつ並ぶ。列見出しは現行Excelどおりで、app.py 側で持つ
+            1行目が見出し、2行目から1件ずつ並ぶ。列見出しは現行Excelどおりで、ledgers.py の SHEETS で持つ
         帳票型                : 見積書(kind = 'quote')・作業指示書('work_order')・納品明細('delivery')
             1件(1つの案件・1回の出荷)ごとの書式。マスの配置は現行Excelに合わせてこのテンプレートで決める
 
@@ -128,7 +128,7 @@
         <div class="form-sheet">{{ excel_grid(10, rows) }}</div>
     {% endif %}
 
-    <nav class="excel-sheets no-print">
+    <nav class="excel-sheets no-print" aria-label="台帳の切り替え">
         {% for s in sheets %}
             <a href="/ledgers?sheet={{ s.key }}" class="{% if s.key == sheet.key %}active{% endif %}">{{ s.name }}</a>
         {% endfor %}

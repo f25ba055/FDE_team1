@@ -1,28 +1,3 @@
-{#
-    base.html — すべての画面の共通部分(ヘッダー・タブ・部署切り替え・メッセージ)
-    各画面は {% extends "base.html" %} で継承し、{% block content %} に中身を書く。
-    どのタブを選択中にするかは、各画面で {% set active_tab = '〇〇' %} を書いて決める。
-
-    app.py から受け取る変数(全画面共通)
-        departments        : 部署名の一覧(例: ['営業', '制作', '経理', '出荷'])
-        current_department : 選択中の部署
-
-    担当者名・部署名などの仮データは、テンプレートに書かない。
-    すべて app.py(DB)から変数で受け取り、仮の値は1か所(サンプルデータ)にだけ置く。
-        pending_count      : 選択中の部署あての未対応の確認・承認依頼の件数
-        my_work_count      : 選択中の部署が対応する案件の件数
-
-    このテンプレートから送るフォーム
-        POST /department   department=部署名   … 部署の切り替え(デモ用。認証ではない)
-
-    タブ(画面)とURL
-        ホーム          GET /           index.html
-        作業            GET /work       work.html
-        確認・承認依頼  GET /requests   requests.html
-        全体フロー      GET /flow       flow.html
-        工程表          GET /schedule   schedule.html
-        台帳            GET /ledgers    ledgers.html
-#}
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -35,12 +10,19 @@
     <header class="app-header no-print">
         <a class="app-title" href="/">印刷業務システム<small>モックアップ</small></a>
 
-        <form class="department-switch" method="post" action="/department">
+        <form class="department-switch" method="post" action="{{ url_for('workflow.switch_department') }}">
+            {% if project is defined %}
+                <input type="hidden" name="project_id" value="{{ project.id }}">
+            {% endif %}
+            <input type="hidden" name="page" value="{{ request.endpoint.split('.')[-1] if request.endpoint else '' }}">
+            {% if sheet is defined %}
+                <input type="hidden" name="sheet" value="{{ sheet.key }}">
+            {% endif %}
             <label>
                 部署
                 <select name="department" data-autosubmit>
-                    {% for department in departments %}
-                        <option value="{{ department }}" {% if department == current_department %}selected{% endif %}>{{ department }}</option>
+                    {% for code, label in departments.items() %}
+                        <option value="{{ code }}"{% if code == department %} selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
             </label>
@@ -48,14 +30,14 @@
         </form>
     </header>
 
-    <nav class="tabs no-print">
+    <nav class="tabs no-print" aria-label="メインメニュー">
         {% set tabs = [
             ('home', '/', 'ホーム'),
             ('work', '/work', current_department ~ 'の作業'),
-            ('requests', '/requests', '確認・承認依頼'),
+            ('requests', '/requests', '確認・承認'),
             ('flow', '/flow', '全体フロー'),
             ('schedule', '/schedule', '工程表'),
-            ('ledgers', '/ledgers', '台帳(Excel表示)'),
+            ('ledgers', '/ledgers', '台帳（Excel表示）'),
         ] %}
         {% for key, url, label in tabs %}
             <a href="{{ url }}" class="{% if key == active_tab %}active{% endif %}">
