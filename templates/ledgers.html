@@ -1,66 +1,132 @@
 {#
     ledgers.html — 台帳(Excel表示)
-    現行のExcelと同じ列で、システムのデータを Excel のシートのような見た目で表示する(互換性のため)。
+    現行の8つのExcel(各エクセルテンプレート)と同じ並びで、システムのデータを見られるようにする(互換性のため)。
     手入力はしない。中身は案件データから作る。シートの切り替えは画面下のシート見出しで行う。
+
+    シートは2種類ある
+        一覧型(kind = 'list') : 受付台帳・受注台帳・工程表・出荷台帳・単価表
+            1行目が見出し、2行目から1件ずつ並ぶ。列見出しは現行Excelどおりで、app.py 側で持つ
+        帳票型                : 見積書(kind = 'quote')・作業指示書('work_order')・納品明細('delivery')
+            1件(1つの案件・1回の出荷)ごとの書式。マスの配置は現行Excelに合わせてこのテンプレートで決める
 
     app.py から受け取る変数
         sheets : シートの一覧(下の見出しに並べる)。各要素は key(URL用), name(表示名)
-        sheet  : 表示中のシート。key, name, headers(列見出しの一覧), rows(行の一覧。各行は headers と同じ並びの値の一覧)
+        sheet  : 表示中のシート
+            key, name, kind
+            一覧型のとき : headers(列見出しの一覧), rows(行の一覧。各行は headers と同じ並びの値の一覧)
+            帳票型のとき : targets(表示できる案件・出荷の一覧。各要素は id, label), target_id(表示中のもの),
+                           data(帳票の中身。項目は下の各ブロックの説明を参照。対象がないときは none)
+    DBにまだない項目は空欄で表示する。
 
-    列見出しは現行Excelに合わせて app.py 側で持つ(このテンプレートは並べるだけ)。現行の列:
+    URL: GET /ledgers?sheet=<key>&target=<id>
+
+    現行Excelの列(一覧型)
         受付台帳: 受付番号, 受付日, 顧客名, 営業担当, 商品名, 部数, 用紙, 希望納期, 回答納期, 状況, 備考
         受注台帳: 受注番号, 受付番号, 見積番号, 受注日, 顧客名, 営業担当, 商品名, 部数, 用紙, 仕様, 確定納期, 入稿データ名, 納品先, 備考
         工程表  : 受注番号, 案件名, 工程区分, 設備・外注先, 担当者, 予定開始日時, 予定終了日時, 実績終了日時, 状況, 備考
         出荷台帳: 出荷番号, 受注番号, 出荷日, 顧客名, 納品先, 商品名, 分納回, 実出荷数, 配送業者, 追跡番号, 備考
-        納品明細: 受注番号, 商品名, 仕様, 受注部数, 今回納品数, 前回までの累計納品数, 残数, 納品日, 次回予定日, 備考
-    DBにまだない列は空欄で表示する。
-
-    URL: GET /ledgers?sheet=<key>
+        単価表  : 品目コード, 区分, 品目名, 仕様, 単位, 単価（税抜）, 適用開始日, 備考
 #}
 {% extends "base.html" %}
+{% from "macros.html" import excel_grid, work_order_grid %}
 {% set active_tab = 'ledgers' %}
 {% block title %}台帳 {{ sheet.name }}{% endblock %}
 
 {% block content %}
-{% set letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}
 <section class="excel">
-    <div class="excel-bar">
-        <span class="excel-cell-name">A1</span>
-        <span class="excel-formula">{{ sheet.headers[0] if sheet.headers else '' }}</span>
-        <button type="button" class="excel-print no-print" data-print>印刷</button>
+    <div class="excel-bar no-print">
+        <span class="excel-cell-name">{{ sheet.name }}</span>
+
+        {# 帳票型は、どの案件(出荷)のものを出すかを選ぶ #}
+        {% if sheet.kind != 'list' %}
+        <form method="get" action="/ledgers" class="excel-target">
+            <input type="hidden" name="sheet" value="{{ sheet.key }}">
+            <select name="target" data-autosubmit>
+                {% for t in sheet.targets %}
+                    <option value="{{ t.id }}" {% if t.id == sheet.target_id %}selected{% endif %}>{{ t.label }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        {% endif %}
+
+        <span class="excel-formula"></span>
+        <button type="button" class="excel-print" data-print>印刷</button>
     </div>
 
-    <div class="excel-grid-wrap">
-    <table class="excel-grid">
-        <thead>
-            <tr>
-                <th class="corner"></th>
-                {% for header in sheet.headers %}<th>{{ letters[loop.index0] }}</th>{% endfor %}
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <th class="row-no">1</th>
-                {% for header in sheet.headers %}<td class="header-cell">{{ header }}</td>{% endfor %}
-            </tr>
-            {% for row in sheet.rows %}
-            <tr>
-                <th class="row-no">{{ loop.index + 1 }}</th>
-                {% for value in row %}
-                    <td class="{% if value is number %}num{% endif %}">{{ value if value is not none else '' }}</td>
-                {% endfor %}
-            </tr>
-            {% endfor %}
-            {# Excelらしく、下に空の行を少し出しておく #}
-            {% for i in range(5) %}
-            <tr>
-                <th class="row-no">{{ sheet.rows | length + 2 + i }}</th>
-                {% for header in sheet.headers %}<td></td>{% endfor %}
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    </div>
+    {% if sheet.kind == 'list' %}
+        {# ===== 一覧型: 1行目が見出し、下に空の行を少し付ける ===== #}
+        {% set header_row = [] %}
+        {% for h in sheet.headers %}{% set _ = header_row.append(dict(v=h, cls='header')) %}{% endfor %}
+        {% set rows = [header_row] + sheet.rows + [[], [], [], [], []] %}
+        {{ excel_grid(sheet.headers | length, rows) }}
+
+    {% elif not sheet.data %}
+        <p class="empty excel-empty">表示できるデータがありません。</p>
+
+    {% elif sheet.kind == 'quote' %}
+        {#
+            ===== 見積書(見積書.xlsx と同じ配置) =====
+            data: customer_name, quote_no, issued_date, answered_date, issuer, valid_until,
+                  discount_approval, approver, lines(明細の一覧。各要素は item, spec, quantity, unit, price, amount),
+                  subtotal, discount, net_total, tax_rate, tax, total
+            金額は表示するだけ(自動計算は対象外)。
+        #}
+        {% set q = sheet.data %}
+        {% set rows = [
+            [dict(v='見積書', cls='title', span=6)],
+            [dict(v='顧客名（御中）', cls='label'), q.customer_name, none, dict(v='有効期限', cls='label'), q.valid_until],
+            [dict(v='見積番号', cls='label'), q.quote_no, none, dict(v='値引き承認', cls='label'), q.discount_approval],
+            [dict(v='発行日', cls='label'), q.issued_date, none, dict(v='承認者・承認日', cls='label'), q.approver],
+            [dict(v='回答納期', cls='label'), q.answered_date],
+            [dict(v='発行元・担当', cls='label'), q.issuer],
+            [dict(v='品目', cls='header'), dict(v='仕様', cls='header'), dict(v='数量', cls='header'),
+             dict(v='単位', cls='header'), dict(v='単価（税抜）', cls='header'), dict(v='金額（税抜）', cls='header')],
+        ] %}
+        {# 明細は12行(足りない分は空行) #}
+        {% for i in range(12) %}
+            {% set line = q.lines[i] if q.lines and i < q.lines | length else none %}
+            {% set _ = rows.append([line.item, line.spec, line.quantity, line.unit, line.price, line.amount] if line else []) %}
+        {% endfor %}
+        {% set _ = rows.extend([
+            [],
+            [none, none, none, dict(v='小計', cls='label'), none, q.subtotal],
+            [none, none, none, dict(v='値引額（税抜）', cls='label'), none, q.discount],
+            [none, none, none, dict(v='税抜合計', cls='label'), none, q.net_total],
+            [none, none, none, dict(v='税率（入力）', cls='label'), none, q.tax_rate],
+            [none, none, none, dict(v='消費税', cls='label'), none, q.tax],
+            [none, none, none, dict(v='税込合計', cls='label'), none, q.total],
+        ]) %}
+        <div class="form-sheet">{{ excel_grid(6, rows) }}</div>
+
+    {% elif sheet.kind == 'work_order' %}
+        {# ===== 作業指示書(作業指示書.xlsx と同じ配置)。data の項目は work_order.html を参照 ===== #}
+        {{ work_order_grid(sheet.data) }}
+
+    {% elif sheet.kind == 'delivery' %}
+        {#
+            ===== 納品明細(納品明細.xlsx と同じ配置) =====
+            data: customer_name, issuer,
+                  lines(明細の一覧。各要素は order_no, product, spec, order_quantity, this_quantity,
+                        previous_total, remaining, delivery_date, next_date, note)
+            累計・残数は app.py が計算して渡す(画面では計算しない)。
+        #}
+        {% set d = sheet.data %}
+        {% set rows = [
+            [dict(v='納品明細', cls='title', span=10)],
+            [dict(v='顧客名', cls='label'), d.customer_name, none, dict(v='発行元', cls='label'), d.issuer],
+            [],
+            [dict(v='受注番号', cls='header'), dict(v='商品名', cls='header'), dict(v='仕様', cls='header'),
+             dict(v='受注部数', cls='header'), dict(v='今回納品数', cls='header'), dict(v='前回までの累計納品数', cls='header'),
+             dict(v='残数', cls='header'), dict(v='納品日', cls='header'), dict(v='次回予定日', cls='header'), dict(v='備考', cls='header')],
+        ] %}
+        {# 明細は30行(現行Excelの5〜34行目) #}
+        {% for i in range(30) %}
+            {% set line = d.lines[i] if d.lines and i < d.lines | length else none %}
+            {% set _ = rows.append([line.order_no, line.product, line.spec, line.order_quantity, line.this_quantity,
+                                    line.previous_total, line.remaining, line.delivery_date, line.next_date, line.note] if line else []) %}
+        {% endfor %}
+        <div class="form-sheet">{{ excel_grid(10, rows) }}</div>
+    {% endif %}
 
     <nav class="excel-sheets no-print">
         {% for s in sheets %}

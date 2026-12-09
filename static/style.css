@@ -240,7 +240,10 @@ a.button.primary { border-color: #2f5f9e; background: #2f5f9e; color: #fff; font
     text-align: center;
 }
 .excel-grid td { min-width: 90px; }
-.excel-grid .header-cell { background: #e2efda; font-weight: bold; }
+.excel-grid td.header { background: #e2efda; font-weight: bold; }
+.excel-grid td.title { font-size: 18px; font-weight: bold; }
+.excel-grid td.label { background: #f7f7f7; }
+.excel-grid td.hand { height: 40px; }
 .excel-sheets { display: flex; gap: 2px; padding: 0 8px; border-top: 1px solid #d4d4d4; background: #f0f0f0; }
 .excel-sheets a { padding: 4px 14px; border: 1px solid #d4d4d4; border-top: 0; background: #e8e8e8; color: #333; text-decoration: none; }
 .excel-sheets a.active { background: #fff; color: #217346; font-weight: bold; border-bottom: 2px solid #217346; }
@@ -248,11 +251,9 @@ a.button.primary { border-color: #2f5f9e; background: #2f5f9e; color: #fff; font
 .print-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .work-order-sheet { padding-bottom: 8px; }
 .work-order-sheet .hint { margin: 8px; }
-.form-sheet td { min-width: 160px; }
-.form-sheet td:last-child { min-width: 360px; }
-.form-sheet .sheet-title { font-size: 18px; font-weight: bold; }
-.form-sheet .label-cell { background: #f7f7f7; }
-.form-sheet .handwrite td { height: 40px; }
+.form-sheet td { min-width: 110px; }
+.excel-target select { padding: 1px 6px; }
+.excel-empty { padding: 16px; }
 
 
 /* ---- 印刷: ヘッダー・タブ・ボタンを隠して中身だけ出す ---- */

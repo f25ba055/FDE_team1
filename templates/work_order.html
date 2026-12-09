@@ -15,6 +15,7 @@
     URL: GET /projects/<id>/work_order
 #}
 {% extends "base.html" %}
+{% from "macros.html" import work_order_grid %}
 {% set active_tab = 'work' %}
 {% block title %}作業指示書{% endblock %}
 
@@ -26,45 +27,7 @@
 </div>
 
 <section class="excel work-order-sheet">
-    <table class="excel-grid form-sheet">
-        <thead>
-            <tr><th class="corner"></th><th>A</th><th>B</th></tr>
-        </thead>
-        <tbody>
-            <tr><th class="row-no">1</th><td colspan="2" class="sheet-title">作業指示書</td></tr>
-            <tr><th class="row-no">2</th><td></td><td></td></tr>
-            <tr><th class="row-no">3</th><td class="header-cell">項目</td><td class="header-cell">記入欄</td></tr>
-            {% set rows = [
-                ('受注番号', w.project_id),
-                ('発行日', w.issued_date),
-                ('営業担当', w.sales_person),
-                ('制作担当', w.production_person),
-                ('顧客名', w.customer_name),
-                ('商品名', w.product),
-                ('指示部数', w.quantity),
-                ('用紙', w.paper),
-                ('仕上がりサイズ', w.finish_size),
-                ('印刷仕様', w.print_spec),
-                ('加工・外注指示', w.finishing),
-                ('入稿データ名', w.data_file),
-                ('確定納期', w.due_date),
-                ('納品先', w.delivery_place),
-                ('引渡日', none),
-                ('良品数', none),
-                ('不良数', none),
-                ('不足時の対応', w.shortage_action),
-                ('分納指示', w.split_note),
-                ('備考', w.note),
-            ] %}
-            {% for label, value in rows %}
-            <tr class="{% if label in ['引渡日', '良品数', '不良数'] %}handwrite{% endif %}">
-                <th class="row-no">{{ loop.index + 3 }}</th>
-                <td class="label-cell">{{ label }}</td>
-                <td>{{ value if value is not none else '' }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    {{ work_order_grid(w) }}
     <p class="hint">引渡日・良品数・不良数は現場で手書きしてください(システムには入力しません)。</p>
 </section>
 {% endblock %}

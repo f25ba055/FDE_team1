@@ -1,16 +1,93 @@
 {#
     macros.html — 複数の画面で使う表示部品
-    使い方: {% from "macros.html" import flow_bar %}
+    使い方: {% from "macros.html" import flow_bar, excel_grid, work_order_grid %}
 
     flow_bar(steps, step_index)
         業務フローのどこまで進んだかを横一列で表示する。
         steps      : フローの段階名の一覧(app.py の flow_steps。例: ['受付', '納期確認', ...])
         step_index : 案件がいまいる段階の番号(0始まり)。完了なら steps の長さと同じ値
+
+    excel_grid(column_count, rows)
+        Excelのシートのような表(列記号 A,B,… と行番号つき)を出す。
+        column_count : 列の数
+        rows         : 行の一覧。各行はマスの一覧(左の列から)。マスは
+                       ・値そのもの(文字・数値・none)
+                       ・または dict(v=値, cls='CSSクラス', span=横に結合する列数)
+                       cls には header(見出し)/ title(表題)/ label(項目名)/ hand(手書き欄)が使える
+
+    work_order_grid(w)
+        作業指示書(作業指示書.xlsx と同じ並び)を excel_grid で出す。
+        w の項目は work_order.html の説明を参照。印刷用画面と台帳画面の両方で使う。
 #}
+
 {% macro flow_bar(steps, step_index) %}
 <ol class="flow-bar">
     {% for step in steps %}
         <li class="{% if loop.index0 < step_index %}done{% elif loop.index0 == step_index %}current{% endif %}">{{ step }}</li>
     {% endfor %}
 </ol>
+{% endmacro %}
+
+
+{% macro excel_grid(column_count, rows) %}
+{% set letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}
+<div class="excel-grid-wrap">
+<table class="excel-grid">
+    <thead>
+        <tr>
+            <th class="corner"></th>
+            {% for i in range(column_count) %}<th>{{ letters[i] }}</th>{% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <th class="row-no">{{ loop.index }}</th>
+            {% set used = namespace(n=0) %}
+            {% for cell in row %}
+                {% if cell is mapping %}
+                    <td class="{{ cell.cls or '' }}{% if cell.v is number %} num{% endif %}" colspan="{{ cell.span or 1 }}">{{ cell.v if cell.v is not none else '' }}</td>
+                    {% set used.n = used.n + (cell.span or 1) %}
+                {% else %}
+                    <td class="{% if cell is number %}num{% endif %}">{{ cell if cell is not none else '' }}</td>
+                    {% set used.n = used.n + 1 %}
+                {% endif %}
+            {% endfor %}
+            {# 足りない列は空のマスで埋める #}
+            {% for i in range(column_count - used.n) %}<td></td>{% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endmacro %}
+
+
+{% macro work_order_grid(w) %}
+{% set rows = [
+    [dict(v='作業指示書', cls='title', span=2)],
+    [],
+    [dict(v='項目', cls='header'), dict(v='記入欄', cls='header')],
+    [dict(v='受注番号', cls='label'), w.project_id],
+    [dict(v='発行日', cls='label'), w.issued_date],
+    [dict(v='営業担当', cls='label'), w.sales_person],
+    [dict(v='制作担当', cls='label'), w.production_person],
+    [dict(v='顧客名', cls='label'), w.customer_name],
+    [dict(v='商品名', cls='label'), w.product],
+    [dict(v='指示部数', cls='label'), w.quantity],
+    [dict(v='用紙', cls='label'), w.paper],
+    [dict(v='仕上がりサイズ', cls='label'), w.finish_size],
+    [dict(v='印刷仕様', cls='label'), w.print_spec],
+    [dict(v='加工・外注指示', cls='label'), w.finishing],
+    [dict(v='入稿データ名', cls='label'), w.data_file],
+    [dict(v='確定納期', cls='label'), w.due_date],
+    [dict(v='納品先', cls='label'), w.delivery_place],
+    [dict(v='引渡日', cls='label'), dict(v=none, cls='hand')],
+    [dict(v='良品数', cls='label'), dict(v=none, cls='hand')],
+    [dict(v='不良数', cls='label'), dict(v=none, cls='hand')],
+    [dict(v='不足時の対応', cls='label'), w.shortage_action],
+    [dict(v='分納指示', cls='label'), w.split_note],
+    [dict(v='備考', cls='label'), w.note],
+] %}
+<div class="form-sheet">{{ excel_grid(2, rows) }}</div>
 {% endmacro %}
