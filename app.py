@@ -5,11 +5,13 @@ from secrets import token_hex
 from flask import (
     Blueprint, Flask, abort, flash, redirect, render_template, request, session, url_for,
 )
+from werkzeug.routing import IntegerConverter
 
 from database import close_db, get_db, init_db, write_transaction
 
 
 workflow = Blueprint("workflow", __name__)
+MAX_RECORD_ID = 2**63 - 1
 
 DEPARTMENTS = {
     "sales": "営業",
@@ -47,6 +49,14 @@ ACTIVE_PROCESS = """
 """
 
 
+class RecordIdConverter(IntegerConverter):
+    # Match SQLite's positive row IDs and bound the length before int conversion.
+    regex = r"[0-9]{1,19}"
+
+    def __init__(self, url_map):
+        super().__init__(url_map, min=1, max=MAX_RECORD_ID)
+
+
 def create_app(config=None):
     app = Flask(__name__)
     app.config.from_mapping(
@@ -56,6 +66,7 @@ def create_app(config=None):
     )
     if config is not None:
         app.config.update(config)
+    app.url_map.converters["record_id"] = RecordIdConverter
     app.teardown_appcontext(close_db)
     app.register_blueprint(workflow)
     with app.app_context():
@@ -214,7 +225,7 @@ def switch_department():
         abort(400, "部署を選択してください。")
     session["department"] = department
     project_id = request.form.get("project_id", type=int)
-    if project_id is not None and project_id > 0:
+    if project_id is not None and 0 < project_id <= MAX_RECORD_ID:
         return redirect(detail_url(project_id), code=303)
     if request.form.get("page") == "requests":
         return redirect(url_for("workflow.requests_page"), code=303)
@@ -231,7 +242,7 @@ def create_project():
     return redirect(detail_url(project_id), code=303)
 
 
-@workflow.get("/projects/<int:project_id>")
+@workflow.get("/projects/<record_id:project_id>")
 def detail(project_id):
     db = get_db()
     # Read the project, current process and requests from the same snapshot.
@@ -264,7 +275,7 @@ def detail(project_id):
     )
 
 
-@workflow.post("/projects/<int:project_id>/edit")
+@workflow.post("/projects/<record_id:project_id>/edit")
 def edit_project(project_id):
     require_department("sales")
     values = project_values()
@@ -311,7 +322,7 @@ def requests_page():
     return render_template("requests.html", project_requests=project_requests)
 
 
-@workflow.post("/requests/<int:request_id>/answer")
+@workflow.post("/requests/<record_id:request_id>/answer")
 def answer_request(request_id):
     with write_transaction(get_db()) as db:
         item = db.execute(
@@ -357,7 +368,7 @@ ACTIONS = {
 }
 
 
-@workflow.post("/projects/<int:project_id>/progress")
+@workflow.post("/projects/<record_id:project_id>/progress")
 def update_progress(project_id):
     action = request.form.get("action")
     if action not in ACTIONS:

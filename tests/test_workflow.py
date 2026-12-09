@@ -1,0 +1,158 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from app import create_app
+from database import open_database
+
+
+class WorkflowTest(TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.database = Path(directory.name) / "workflow.db"
+        self.config = {"TESTING": True, "DATABASE": self.database}
+        self.client = create_app(self.config).test_client()
+        self.fields = {
+            "customer": "架空の顧客",
+            "product": "検証用パンフレット",
+            "specifications": "A4・両面カラー",
+            "quantity": "100",
+            "requested_due_date": "2027-01-15",
+        }
+
+    def query(self, sql, *parameters):
+        db = open_database(self.database)
+        try:
+            return db.execute(sql, parameters).fetchone()
+        finally:
+            db.close()
+
+    def post(self, path, expected=303, **fields):
+        response = self.client.post(path, data=fields)
+        self.assertEqual(response.status_code, expected, path)
+        return response
+
+    def project(self):
+        return self.post("/projects", **self.fields).location
+
+    def department(self, department):
+        self.post("/department", department=department)
+
+    def process_id(self, project):
+        return self.query(
+            """SELECT id FROM processes
+            WHERE project_id = ? AND status IN ('waiting', 'in_progress')""",
+            int(project.rsplit("/", 1)[1]),
+        )["id"]
+
+    def pending(self, project):
+        row = self.query(
+            "SELECT id FROM requests WHERE process_id = ? AND status = 'pending'",
+            self.process_id(project),
+        )
+        return f"/requests/{row['id']}/answer"
+
+    def progress(self, project, action, expected=303, **fields):
+        process_id = fields.pop("process_id", None) or self.process_id(project)
+        return self.post(f"{project}/progress", expected, process_id=process_id, action=action, **fields)
+
+    def confirm_due(self, project):
+        self.department("production")
+        self.post(self.pending(project), decision="accepted", confirmed_due_date="2027-01-16")
+        self.department("sales")
+
+    def test_four_departments_can_complete_delivery_and_restart(self):
+        project = self.project()
+        self.confirm_due(project)
+        self.progress(project, "quote", approval="required", message="値引きを確認してください")
+        self.department("accounting")
+        self.assertIn("受信未対応 1 件", self.client.get("/requests").text)
+        self.post(self.pending(project), decision="accepted")
+        self.department("sales")
+        self.progress(project, "order", order_number="TEST-100", delivery_address="架空の納品先")
+        self.department("production")
+        self.progress(project, "finish_production", 409)
+        self.progress(project, "start_production")
+        self.progress(project, "start_production", 409)
+        self.progress(project, "finish_production")
+        self.department("shipping")
+        previous_process = self.process_id(project)
+        self.progress(project, "ship", 400, quantity="99", shipped_on="2027-01-15")
+        self.assertEqual(self.query("SELECT COUNT(*) FROM shipments")[0], 0)
+        self.progress(project, "ship", quantity="100", shipped_on="2027-01-15", carrier="架空配送")
+        self.progress(project, "ship", 409, process_id=previous_process, quantity="100", shipped_on="2027-01-15")
+        self.department("sales")
+        self.progress(project, "deliver")
+        restarted = create_app(self.config).test_client()
+        page = restarted.get(project).text
+        self.assertIn("納品完了", page)
+        self.assertIn("架空配送", page)
+        self.assertEqual(self.query("SELECT COUNT(*) FROM shipments")[0], 1)
+        self.assertEqual(self.query("SELECT COUNT(*) FROM projects")[0], 2)
+        self.assertEqual(self.query("PRAGMA integrity_check")[0], "ok")
+        self.assertIsNone(self.query("PRAGMA foreign_key_check"))
+
+    def test_returned_requests_can_be_retried(self):
+        project = self.project()
+        first_request = self.pending(project)
+        self.department("production")
+        self.post(first_request, 400, decision="returned")
+        self.post(first_request, decision="returned", response="用紙を再確認してください")
+        self.department("sales")
+        self.assertIn("営業の対応待ち", self.client.get(project).text)
+        self.progress(project, "retry_due", request_id=first_request.split("/")[2], message="用紙を確認しました")
+        self.confirm_due(project)
+        self.progress(project, "quote", approval="required", message="値引きを確認してください")
+        self.department("accounting")
+        self.post(self.pending(project), decision="returned", response="理由を追記してください")
+        self.department("sales")
+        page = self.client.get(project).text
+        self.assertIn("見積内容の確定", page)
+        self.assertIn("理由を追記してください", page)
+
+    def test_project_changes_invalidate_prior_requests_and_approvals(self):
+        project = self.project()
+        old_confirmation = self.pending(project)
+        self.post(f"{project}/edit", revision=1, **dict(self.fields, specifications="A4・片面カラー"))
+        self.department("production")
+        self.post(old_confirmation, 409, decision="accepted", confirmed_due_date="2027-01-16")
+        self.confirm_due(project)
+        self.progress(project, "quote", approval="required", message="値引きを確認してください")
+        self.department("accounting")
+        self.post(self.pending(project), decision="accepted")
+        self.department("sales")
+        old_process = self.process_id(project)
+        self.post(f"{project}/edit", revision=2, **dict(self.fields, specifications="A3・両面カラー"))
+        self.progress(project, "order", 409, process_id=old_process, order_number="TEST", delivery_address="架空")
+        self.post(f"{project}/edit", 409, revision=2, **self.fields)
+        page = self.client.get(project).text
+        self.assertIn("A3・両面カラー", page)
+        self.assertIn("旧版 2", page)
+        self.assertIn("制作の対応待ち", page)
+        self.assertIn("回答待ち", page)
+        self.confirm_due(project)
+        self.progress(project, "quote", approval="not_required")
+        self.assertIn("受注登録", self.client.get(project).text)
+
+    def test_invalid_form_data_and_other_departments_cannot_change_project(self):
+        self.post("/projects", 400, **dict(self.fields, quantity="0"))
+        self.post("/projects", 400, **dict(self.fields, requested_due_date="2027-02-30"))
+        project = self.project()
+        pending = self.pending(project)
+        self.post(pending, 403, decision="accepted", confirmed_due_date="2027-01-16")
+        self.department("production")
+        self.post("/projects", 403, **self.fields)
+        self.post(f"{project}/edit", 403, revision=1, **self.fields)
+        self.assertEqual(self.pending(project), pending)
+        self.assertEqual(self.query("SELECT COUNT(*) FROM projects")[0], 2)
+
+    def test_ids_outside_sqlite_range_return_not_found(self):
+        for invalid_id in ("0", str(2**63), "9" * 5000):
+            with self.subTest(length=len(invalid_id)):
+                self.assertEqual(self.client.get(f"/projects/{invalid_id}").status_code, 404)
+                self.post(f"/projects/{invalid_id}/edit", 404)
+                self.post(f"/projects/{invalid_id}/progress", 404)
+                self.post(f"/requests/{invalid_id}/answer", 404)
+        response = self.post("/department", department="production", project_id=str(2**63))
+        self.assertEqual(response.location, "/")
