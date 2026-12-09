@@ -1,0 +1,37 @@
+{#
+    macros.html — 複数の画面で使う表示部品
+    使い方: {% from "macros.html" import flow_bar %}
+
+    flow_bar(steps, step_index)
+        業務フローのどこまで進んだかを横一列で表示する。
+        steps      : フローの段階名の一覧(app.py の flow_steps。例: ['受付', '納期確認', ...])
+        step_index : 案件がいまいる段階の番号(0始まり)。完了なら steps の長さと同じ値
+#}
+{% macro flow_bar(steps, step_index, skipped_step=none) %}
+<ol class="flow-bar">
+    {% for step in steps %}
+        {% if loop.index0 == skipped_step %}
+        <li>{{ step }}（対象外）</li>
+        {% else %}
+        <li class="{% if loop.index0 < step_index %}done{% elif loop.index0 == step_index %}current{% endif %}">{{ step }}</li>
+        {% endif %}
+    {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro answer_form(item, due_date) %}
+<form method="post" action="{{ url_for('workflow.answer_request', request_id=item.id) }}" class="form-row">
+    {% if item.kind == 'confirmation' %}
+    <label>回答納期（納期を回答する場合は必須）
+        <input type="date" name="confirmed_due_date" value="{{ due_date }}">
+    </label>
+    {% endif %}
+    <label class="grow">回答・差し戻し理由（差し戻しの場合は必須）
+        <textarea name="answer" rows="2" maxlength="1000"></textarea>
+    </label>
+    <button type="submit" name="result" value="{{ 'answered' if item.kind == 'confirmation' else 'approved' }}" class="primary">
+        {{ '納期を回答' if item.kind == 'confirmation' else '承認' }}
+    </button>
+    <button type="submit" name="result" value="rejected" data-confirm="差し戻しますか？">差し戻す</button>
+</form>
+{% endmacro %}

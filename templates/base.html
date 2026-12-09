@@ -1,48 +1,64 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}案件管理{% endblock %} | 印刷業務モック</title>
-  <style>
-    body { font: 1rem/1.6 system-ui, sans-serif; max-width: 68rem; margin: auto; padding: 1rem; }
-    nav, header form { margin-bottom: 0.75rem; }
-    nav a { margin-right: 1rem; }
-    section { margin-block: 2rem; }
-    table { border-collapse: collapse; }
-    th, td { text-align: left; padding: 0.35rem 0.65rem; border-bottom: 1px solid #ccc; }
-    input, textarea, select, button { font: inherit; }
-    textarea { width: min(100%, 32rem); }
-    .multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
-  </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ホーム{% endblock %} | 印刷業務システム(モックアップ)</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <header>
-    <nav aria-label="メインメニュー">
-      <a href="{{ url_for('workflow.index') }}">案件一覧</a>
-      <a href="{{ url_for('workflow.requests_page') }}">確認・承認依頼（受信未対応 {{ pending_count }} 件）</a>
+    <header class="app-header no-print">
+        <a class="app-title" href="/">印刷業務システム<small>モックアップ</small></a>
+
+        <form class="department-switch" method="post" action="{{ url_for('workflow.switch_department') }}">
+            {% if project is defined %}
+                <input type="hidden" name="project_id" value="{{ project.id }}">
+            {% endif %}
+            <input type="hidden" name="page" value="{{ request.endpoint.split('.')[-1] if request.endpoint else '' }}">
+            {% if sheet is defined %}
+                <input type="hidden" name="sheet" value="{{ sheet.key }}">
+            {% endif %}
+            <label>
+                部署
+                <select name="department" data-autosubmit>
+                    {% for code, label in departments.items() %}
+                        <option value="{{ code }}"{% if code == department %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <noscript><button type="submit">切り替え</button></noscript>
+        </form>
+    </header>
+
+    <nav class="tabs no-print" aria-label="メインメニュー">
+        {% set tabs = [
+            ('home', '/', 'ホーム'),
+            ('work', '/work', current_department ~ 'の作業'),
+            ('requests', '/requests', '確認・承認依頼'),
+            ('flow', '/flow', '全体フロー'),
+            ('schedule', '/schedule', '工程表'),
+            ('ledgers', '/ledgers', '台帳（Excel表示）'),
+        ] %}
+        {% for key, url, label in tabs %}
+            <a href="{{ url }}" class="{% if key == active_tab %}active{% endif %}">
+                {{ label }}
+                {% if key == 'work' and my_work_count %}<span class="count">{{ my_work_count }}</span>{% endif %}
+                {% if key == 'requests' and pending_count %}<span class="count">{{ pending_count }}</span>{% endif %}
+            </a>
+        {% endfor %}
     </nav>
-    <form method="post" action="{{ url_for('workflow.switch_department') }}">
-      {% if project is defined %}
-        <input type="hidden" name="project_id" value="{{ project.id }}">
-      {% elif request.endpoint == 'workflow.requests_page' %}
-        <input type="hidden" name="page" value="requests">
-      {% endif %}
-      <label>部署
-        <select name="department">
-          {% for code, label in departments.items() %}
-            <option value="{{ code }}"{% if code == department %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <button type="submit">切り替え</button>
-    </form>
-  </header>
-  <main>
-    {% for message in get_flashed_messages() %}
-      <p role="status">{{ message }}</p>
-    {% endfor %}
-    {% block content %}{% endblock %}
-  </main>
+
+    <main>
+        {# app.py で flash() したメッセージ(登録しました/入力エラー など) #}
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <p class="flash {{ category }} no-print">{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

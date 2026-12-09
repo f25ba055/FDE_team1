@@ -17,7 +17,7 @@ Windows PowerShell では `.venv\Scripts\Activate.ps1` で仮想環境を有効�
 
 ## 操作の流れ
 
-1. **営業**が見積依頼を登録します。制作に納期確認が届きます。
+1. **営業**が「営業の作業」タブから見積依頼を登録します。制作に納期確認が届きます。
 2. **制作**が依頼一覧から案件を開き、回答納期を登録するか、理由を記入して差し戻します。差し戻し後は営業から再依頼できます。
 3. **営業**が見積を進め、値引き承認が必要な場合は依頼内容を入力します。**経理**が承認すると受注登録に進み、差し戻すと営業の見積工程に戻ります。
 4. **営業**が外部で受けた発注を確認し、注文番号と納品先を登録します。
@@ -37,18 +37,23 @@ Windows PowerShell では `.venv\Scripts\Activate.ps1` で仮想環境を有効�
 
 | 画面 | GET パス | 主なテンプレート変数 |
 | --- | --- | --- |
-| [案件一覧](templates/index.html) | `/` | `projects`（案件、現在の工程、担当部署） |
+| [ホーム](templates/index.html) | `/` | `pending_requests`、`my_projects`、`other_projects` |
+| [自部署の作業](templates/work.html) | `/work` | `my_projects` |
 | [案件詳細](templates/detail.html) | `/projects/<project_id>` | `project`、`process`、`owner`、`current_request`、`project_requests`、`history`、`shipment` |
 | [確認・承認依頼一覧](templates/requests.html) | `/requests` | `project_requests`（選択中の部署が送受信した依頼） |
+| [全体フロー](templates/flow.html) | `/flow` | `projects` |
+| [工程表](templates/schedule.html) | `/schedule` | `days`、`rows`（直近7日間の実績、UTC） |
+| [台帳](templates/ledgers.html) | `/ledgers?sheet=<key>` | `sheets`、`sheet`（受付・受注・工程・出荷・納品明細） |
+| [印刷用作業指示書](templates/work_order.html) | `/projects/<project_id>/work_order` | `work_order` |
 
 全画面で `department`（選択中の部署）、`departments`（部署コードと表示名）、`steps`（工程コードと表示名・担当部署）、`pending_count`（受信した未対応依頼の件数）を参照できます。案件詳細では `process` が空の場合に「納品完了」を表示します。
 
 | 操作 | POST パス | フォーム項目 |
 | --- | --- | --- |
-| 部署切り替え | `/department` | `department` に `sales`、`production`、`accounting`、`shipping` のいずれか。詳細画面に戻る場合は `project_id`、依頼一覧に戻る場合は `page=requests` を送信 |
-| 案件登録 | `/projects` | `customer`、`product`、`specifications`、`quantity`、`requested_due_date` |
-| 案件編集 | `/projects/<project_id>/edit` | 案件登録と同じ5項目と、表示時点の `project.revision` を `revision` として送信 |
-| 依頼への回答 | `/requests/<request_id>/answer` | `decision=accepted`（回答・承認）または `returned`（差し戻し）。納期を回答する場合は `confirmed_due_date`、差し戻す場合は理由を `response` に入力 |
+| 部署切り替え | `/department` | `department` に `sales`、`production`、`accounting`、`shipping` のいずれか。表示中の画面に戻るために `page`、該当する場合は `project_id` や `sheet` を送信 |
+| 案件登録 | `/projects` | `customer_name`、`product`、`spec`、`quantity`、`due_date`、任意の `note` |
+| 案件編集 | `/projects/<project_id>/edit` | 案件登録と同じ項目と、表示時点の `project.revision` を `revision` として送信 |
+| 依頼への回答 | `/requests/<request_id>/answer` | `result` に `answered`（回答）、`approved`（承認）、`rejected`（差し戻し）のいずれか。納期を回答する場合は `confirmed_due_date`、差し戻す場合は理由を `answer` に入力 |
 | 工程の更新 | `/projects/<project_id>/progress` | `process_id`（表示時点の `process.id`）、`action`、下表の追加項目 |
 
 | `action` | 担当 | 追加項目 |
@@ -61,6 +66,8 @@ Windows PowerShell では `.venv\Scripts\Activate.ps1` で仮想環境を有効�
 | `deliver` | 営業 | なし |
 
 日付は `YYYY-MM-DD`、数量は1〜999999999の整数を送信します。案件の作成・編集、依頼の回答、工程の更新に成功すると HTTP 303 で案件詳細に移動します。入力エラーは 400、担当外の操作は 403、案件や依頼が見つからない場合は 404、画面を開いた後に版や工程が変わって操作できなくなった場合は 409 になります。
+
+台帳と作業指示書のうち、営業担当者名や設備などシステムで記録していない項目は空欄で表示します。
 
 ## テスト
 

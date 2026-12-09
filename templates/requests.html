@@ -1,14 +1,34 @@
 {% extends "base.html" %}
-{% from "request_summary.html" import request_summary with context %}
+{% from "macros.html" import answer_form %}
+{% set active_tab = 'requests' %}
 {% block title %}確認・承認依頼{% endblock %}
+
 {% block content %}
-  <h1>{{ departments[department] }}の確認・承認依頼</h1>
-  {% for item in project_requests %}
-    <article>
-      <h2><a href="{{ url_for('workflow.detail', project_id=item.project_id) }}">案件 #{{ item.project_id }} {{ item.product }}</a></h2>
-      {{ request_summary(item, item.current_revision) }}
-    </article>
-  {% else %}
-    <p>確認・承認依頼はありません。</p>
-  {% endfor %}
+<section class="card">
+    <h1>確認・承認依頼 <span class="sub">{{ current_department }}の送受信</span></h1>
+    <p class="hint">受信未対応 {{ pending_count }} 件</p>
+    {% for req in project_requests %}
+        {% set can_answer = req.recipient == department and req.status == 'pending' %}
+        <article class="request{% if can_answer %} pending{% endif %}">
+            <div class="request-head">
+                <span class="req-status req-{{ req.status_label }}">{{ req.status_label }}</span>
+                <b>{{ req.type }}</b>
+                <span>{{ req.from_department }} → {{ req.to_department }}</span>
+                <span class="hint">{{ req.created_at }} UTC</span>
+                {% if req.revision != req.current_revision %}<span class="hint">旧版 {{ req.revision }}</span>{% endif %}
+            </div>
+            <p><a href="{{ url_for('workflow.detail', project_id=req.project_id) }}">案件 {{ req.project_id }} {{ req.customer_name }} {{ req.product }}</a></p>
+            <p class="request-content">{{ req.message }}</p>
+            {% if can_answer %}
+                {{ answer_form(req, req.requested_due_date) }}
+            {% elif req.answered_at %}
+                <p class="answer multiline">{{ req.response or '' }}</p>
+                {% if req.confirmed_due_date %}<p>回答納期 {{ req.confirmed_due_date }}</p>{% endif %}
+                <p class="hint">回答日時 {{ req.answered_at }} UTC</p>
+            {% endif %}
+        </article>
+    {% else %}
+        <p class="empty">{{ current_department }}の依頼はありません。</p>
+    {% endfor %}
+</section>
 {% endblock %}

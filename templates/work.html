@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import flow_bar %}
+{% set active_tab = 'work' %}
+{% block title %}{{ current_department }}の作業{% endblock %}
+
+{% block content %}
+{% if department == 'sales' %}
+<section class="card" id="register">
+    <h2>案件を登録(見積依頼の受付)</h2>
+    <form method="post" action="/projects" class="form-grid">
+        {% include 'project_fields.html' %}
+        <div class="buttons wide">
+            <button type="submit" class="primary">登録する</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="card">
+    <h2>{{ current_department }}の作業になっている案件</h2>
+    {% if my_projects %}
+    <table class="list">
+        <thead>
+            <tr><th>顧客名</th><th>商品</th><th>納期</th><th>状態</th><th>対応待ち</th><th>進捗</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for project in my_projects %}
+            <tr>
+                <td>{{ project.customer_name }}</td>
+                <td>{{ project.product }}</td>
+                <td>{{ project.due_date }}</td>
+                <td><span class="status">{{ project.status }}</span></td>
+                <td>{{ project.waiting }}</td>
+                <td>{{ flow_bar(flow_steps, project.step_index, project.skipped_step) }}</td>
+                <td><a class="button primary" href="/projects/{{ project.id }}">作業する</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">いま{{ current_department }}の作業になっている案件はありません。</p>
+    {% endif %}
+</section>
+{% endblock %}

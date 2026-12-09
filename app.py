@@ -1,13 +1,14 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from secrets import token_hex
 
 from flask import (
-    Blueprint, Flask, abort, flash, redirect, render_template, request, session, url_for,
+    Blueprint, Flask, abort, flash, g, redirect, render_template, request, session, url_for,
 )
 from werkzeug.routing import IntegerConverter
 
 from database import close_db, get_db, init_db, write_transaction
+from ledgers import SHEETS, ledger_rows
 
 
 workflow = Blueprint("workflow", __name__)
@@ -35,13 +36,16 @@ REQUEST_TYPES = {
     "approval": ("approval", "見積の値引き承認をお願いします。"),
 }
 
-PROJECT_FIELDS = (
-    ("customer", "顧客名", "text"),
-    ("product", "商品", "text"),
-    ("specifications", "仕様", "textarea"),
-    ("quantity", "数量", "number"),
-    ("requested_due_date", "希望納期", "date"),
-)
+PROJECT_FIELDS = ("customer", "product", "specifications", "quantity", "requested_due_date", "note")
+STEP_INDEX = {step: index for index, step in enumerate(STEPS)}
+PROCESS_STATUS = {
+    "waiting": "対応待ち", "in_progress": "進行中",
+    "completed": "完了", "superseded": "仕様変更で終了",
+}
+REQUEST_STATUS = {
+    "pending": "未対応", "accepted": "回答済み",
+    "returned": "差し戻し", "superseded": "仕様変更で終了",
+}
 
 ACTIVE_PROCESS = """
     SELECT * FROM processes
@@ -84,6 +88,13 @@ def process_owner(step, request_status):
     return STEPS[step][1] if step else None
 
 
+def flow_indices(step, has_approval):
+    step_index = STEP_INDEX.get(step, len(STEPS))
+    approval_index = STEP_INDEX["approval"]
+    skipped = approval_index if step_index > approval_index and not has_approval else None
+    return step_index, skipped
+
+
 @workflow.app_context_processor
 def navigation():
     department = current_department()
@@ -93,7 +104,11 @@ def navigation():
     ).fetchone()[0]
     return {
         "department": department, "departments": DEPARTMENTS, "steps": STEPS,
-        "pending_count": pending_count, "project_fields": PROJECT_FIELDS,
+        "current_department": DEPARTMENTS[department],
+        "flow_steps": [label for label, _ in STEPS.values()],
+        "process_status": PROCESS_STATUS,
+        "pending_count": pending_count,
+        "my_work_count": sum(project["owner"] == department for project in board_projects()),
     }
 
 
@@ -128,13 +143,18 @@ def form_quantity():
     abort(400, "数量は1〜999999999の整数で入力してください。")
 
 
+def form_name(preferred, legacy):
+    return preferred if preferred in request.form else legacy
+
+
 def project_values():
     return (
-        form_text("customer", "顧客名"),
+        form_text(form_name("customer_name", "customer"), "顧客名"),
         form_text("product", "商品"),
-        form_text("specifications", "仕様", max_length=4000),
+        form_text(form_name("spec", "specifications"), "仕様", max_length=4000),
         form_quantity(),
-        form_date("requested_due_date", "希望納期"),
+        form_date(form_name("due_date", "requested_due_date"), "希望納期"),
+        form_text("note", "備考", required=False, max_length=1000),
     )
 
 
@@ -165,8 +185,8 @@ def open_process(db, project_id, revision, step, message=None):
 
 def insert_project(db, values):
     project_id = db.execute(
-        """INSERT INTO projects (customer, product, specifications, quantity, requested_due_date)
-        VALUES (?, ?, ?, ?, ?)""",
+        """INSERT INTO projects (customer, product, specifications, quantity, requested_due_date, note)
+        VALUES (?, ?, ?, ?, ?, ?)""",
         values,
     ).lastrowid
     open_process(db, project_id, 1, "due")
@@ -176,7 +196,7 @@ def insert_project(db, values):
 def seed_project(db):
     insert_project(db, (
         "サンプル商事（架空）", "展示会チラシ", "A4／両面カラー／コート紙90kg",
-        1000, (date.today() + timedelta(days=14)).isoformat(),
+        1000, (date.today() + timedelta(days=14)).isoformat(), "",
     ))
 
 
@@ -203,32 +223,150 @@ def detail_url(project_id):
     return url_for("workflow.detail", project_id=project_id)
 
 
+def board_projects():
+    if "board_projects" not in g:
+        rows = get_db().execute(
+            """SELECT j.id, j.customer AS customer_name, j.product,
+                COALESCE((
+                    SELECT a.confirmed_due_date FROM processes d JOIN requests a ON a.process_id = d.id
+                    WHERE d.project_id = j.id AND d.revision = j.revision
+                      AND d.step = 'due' AND a.status = 'accepted'
+                ), j.requested_due_date) AS due_date,
+                EXISTS (
+                    SELECT 1 FROM processes a JOIN requests ar ON ar.process_id = a.id
+                    WHERE a.project_id = j.id AND a.revision = j.revision
+                      AND a.step = 'approval' AND ar.status = 'accepted'
+                ) AS has_approval,
+                p.step, p.status AS process_status, r.status AS request_status
+            FROM projects j
+            LEFT JOIN processes p ON j.id = p.project_id AND p.status IN ('waiting', 'in_progress')
+            LEFT JOIN requests r ON r.id = (SELECT MAX(id) FROM requests WHERE process_id = p.id)
+            ORDER BY j.id DESC"""
+        )
+        g.board_projects = []
+        for row in rows:
+            step = row["step"]
+            owner = process_owner(step, row["request_status"])
+            step_index, skipped_step = flow_indices(step, row["has_approval"])
+            g.board_projects.append(dict(
+                row, owner=owner, department=DEPARTMENTS[owner] if owner else "",
+                step_index=step_index, skipped_step=skipped_step,
+                status=STEPS[step][0] if step else "納品完了",
+                waiting=PROCESS_STATUS[row["process_status"]] if step else "",
+            ))
+    return g.board_projects
+
+
+def request_display(item):
+    kind, status = item["kind"], item["status"]
+    return dict(
+        item, type="納期確認" if kind == "confirmation" else "見積承認",
+        status_label="承認済み" if kind == "approval" and status == "accepted" else REQUEST_STATUS[status],
+        from_department=DEPARTMENTS[item["sender"]], to_department=DEPARTMENTS[item["recipient"]],
+    )
+
+
+def department_requests(department, *, pending_only=False):
+    rows = get_db().execute(
+        """SELECT r.*, p.project_id, p.revision, j.product, j.customer AS customer_name,
+                  j.requested_due_date, j.revision AS current_revision
+        FROM requests r
+        JOIN processes p ON p.id = r.process_id JOIN projects j ON j.id = p.project_id
+        WHERE (r.recipient = ? OR r.sender = ?) AND (NOT ? OR r.status = 'pending')
+        ORDER BY (r.status = 'pending') DESC, r.id DESC""",
+        (department, None if pending_only else department, pending_only),
+    )
+    return [request_display(row) for row in rows]
+
+
 @workflow.get("/")
 def index():
-    rows = get_db().execute(
-        """SELECT j.*, p.step, p.status AS process_status, r.status AS request_status
-        FROM projects j
-        LEFT JOIN processes p ON j.id = p.project_id AND p.status IN ('waiting', 'in_progress')
-        LEFT JOIN requests r ON r.id = (SELECT MAX(id) FROM requests WHERE process_id = p.id)
-        ORDER BY j.id DESC"""
-    ).fetchall()
-    projects = [
-        dict(row, owner=process_owner(row["step"], row["request_status"])) for row in rows
+    department = current_department()
+    projects = board_projects()
+    return render_template(
+        "index.html",
+        pending_requests=department_requests(department, pending_only=True),
+        my_projects=[project for project in projects if project["owner"] == department],
+        other_projects=[project for project in projects if project["owner"] and project["owner"] != department],
+    )
+
+
+@workflow.get("/work")
+def work():
+    department = current_department()
+    projects = [project for project in board_projects() if project["owner"] == department]
+    return render_template("work.html", my_projects=projects)
+
+
+@workflow.get("/flow")
+def flow():
+    return render_template("flow.html", projects=board_projects())
+
+
+@workflow.get("/schedule")
+def schedule():
+    today = datetime.now(timezone.utc).date()
+    week = [today - timedelta(days=days_ago) for days_ago in range(6, -1, -1)]
+    weekdays = "月火水木金土日"
+    days = [
+        {"label": f"{day.month}/{day.day}", "weekday": weekdays[day.weekday()], "holiday": day.weekday() >= 5}
+        for day in week
     ]
-    return render_template("index.html", projects=projects)
+    processes = get_db().execute(
+        """SELECT p.*, j.customer AS customer_name, j.product
+        FROM processes p JOIN projects j ON j.id = p.project_id AND j.revision = p.revision
+        ORDER BY p.project_id DESC, p.id DESC"""
+    )
+    rows = []
+    for process in processes:
+        process_name, owner = STEPS[process["step"]]
+        marks = {process["created_at"][:10]: "登録"}
+        if process["started_at"]:
+            marks[process["started_at"][:10]] = "開始"
+        if process["finished_at"]:
+            marks[process["finished_at"][:10]] = "完了"
+        rows.append(dict(
+            process, process_name=process_name, department=DEPARTMENTS[owner],
+            status=PROCESS_STATUS[process["status"]],
+            marks=[marks.get(day.isoformat(), "") for day in week],
+        ))
+    return render_template("schedule.html", days=days, rows=rows)
+
+
+@workflow.get("/ledgers")
+def ledgers_page():
+    key = request.args.get("sheet", "intake")
+    if key not in SHEETS:
+        abort(404, "台帳が見つかりません。")
+    name, columns = SHEETS[key]
+    rows = ledger_rows(get_db(), key, board_projects(), STEPS, PROCESS_STATUS)
+    sheet = {
+        "key": key, "name": name, "headers": [label for label, _ in columns],
+        "rows": [[row[column] if column else None for _, column in columns] for row in rows],
+    }
+    sheets = [{"key": key, "name": name} for key, (name, _) in SHEETS.items()]
+    return render_template("ledgers.html", sheets=sheets, sheet=sheet)
 
 
 @workflow.post("/department")
 def switch_department():
     department = request.form.get("department")
     if department not in DEPARTMENTS:
+        department = next((code for code, label in DEPARTMENTS.items() if label == department), None)
+    if department not in DEPARTMENTS:
         abort(400, "部署を選択してください。")
     session["department"] = department
     project_id = request.form.get("project_id", type=int)
+    page = request.form.get("page")
     if project_id is not None and 0 < project_id <= MAX_RECORD_ID:
+        if page == "work_order":
+            return redirect(url_for("workflow.work_order", project_id=project_id), code=303)
         return redirect(detail_url(project_id), code=303)
-    if request.form.get("page") == "requests":
-        return redirect(url_for("workflow.requests_page"), code=303)
+    if page == "ledgers":
+        sheet = request.form.get("sheet")
+        return redirect(url_for("workflow.ledgers_page", sheet=sheet if sheet in SHEETS else None), code=303)
+    if page in ("work", "requests_page", "requests", "flow", "schedule"):
+        return redirect(url_for("workflow.requests_page" if page == "requests" else f"workflow.{page}"), code=303)
     return redirect(url_for("workflow.index"), code=303)
 
 
@@ -267,12 +405,39 @@ def detail(project_id):
         process["step"] if process else None,
         current_request["status"] if current_request else None,
     )
+    step_index, skipped_step = flow_indices(
+        process["step"] if process else None,
+        any(row["revision"] == project["revision"] and row["kind"] == "approval" and row["status"] == "accepted"
+            for row in project_requests),
+    )
     return render_template(
         "detail.html", project=project, process=process, history=history,
-        project_requests=project_requests, shipment=shipment,
+        project_requests=[request_display(row) for row in project_requests], shipment=shipment,
         confirmed_due=confirmed_due, today=date.today().isoformat(),
-        current_request=current_request, owner=owner,
+        current_request=request_display(current_request) if current_request else None, owner=owner,
+        step_index=step_index, skipped_step=skipped_step,
     )
+
+
+@workflow.get("/projects/<record_id:project_id>/work_order")
+def work_order(project_id):
+    db = get_db()
+    project = get_project(db, project_id)
+    confirmed_due = current_due_date(db, project)
+    order = db.execute(
+        """SELECT date(finished_at) AS issued_date FROM processes
+        WHERE project_id = ? AND revision = ? AND step = 'order' AND status = 'completed'""",
+        (project_id, project["revision"]),
+    ).fetchone()
+    data = {
+        "project_id": project_id, "customer_name": project["customer"], "product": project["product"],
+        "quantity": project["quantity"], "print_spec": project["specifications"], "note": project["note"],
+        "due_date": confirmed_due["confirmed_due_date"] if confirmed_due else "",
+        "issued_date": order["issued_date"] if order else "",
+        "order_number": project["order_number"] if order else "",
+        "delivery_place": project["delivery_address"] if order else "",
+    }
+    return render_template("work_order.html", work_order=data, project=project, ordered=bool(order))
 
 
 @workflow.post("/projects/<record_id:project_id>/edit")
@@ -286,7 +451,9 @@ def edit_project(project_id):
             abort(409, "出荷登録済みの案件は変更できません。")
         if request.form.get("revision") != str(project["revision"]):
             abort(409, "案件が更新されました。最新の内容を確認してください。")
-        if values == tuple(project[field] for field, _, _ in PROJECT_FIELDS):
+        if "note" not in request.form:
+            values = (*values[:-1], project["note"])
+        if values == tuple(project[field] for field in PROJECT_FIELDS):
             return redirect(detail_url(project_id), code=303)
 
         db.execute(
@@ -300,7 +467,7 @@ def edit_project(project_id):
         revision = project["revision"] + 1
         db.execute(
             """UPDATE projects SET customer = ?, product = ?, specifications = ?, quantity = ?,
-            requested_due_date = ?, revision = ? WHERE id = ?""",
+            requested_due_date = ?, note = ?, revision = ? WHERE id = ?""",
             (*values, revision, project_id),
         )
         open_process(db, project_id, revision, "due")
@@ -310,15 +477,7 @@ def edit_project(project_id):
 
 @workflow.get("/requests")
 def requests_page():
-    department = current_department()
-    project_requests = get_db().execute(
-        """SELECT r.*, p.project_id, p.revision, j.product, j.revision AS current_revision
-        FROM requests r
-        JOIN processes p ON p.id = r.process_id JOIN projects j ON j.id = p.project_id
-        WHERE r.recipient = ? OR r.sender = ?
-        ORDER BY (r.status = 'pending') DESC, r.id DESC""",
-        (department, department),
-    ).fetchall()
+    project_requests = department_requests(current_department())
     return render_template("requests.html", project_requests=project_requests)
 
 
@@ -337,9 +496,15 @@ def answer_request(request_id):
             abort(409, "この依頼の受付は終了しました。最新の案件を確認してください。")
 
         decision = request.form.get("decision")
+        if decision is None:
+            decision = {"answered": "accepted", "approved": "accepted", "rejected": "returned"}.get(
+                request.form.get("result")
+            )
         if decision not in ("accepted", "returned"):
             abort(400, "回答区分を選択してください。")
-        response = form_text("response", "回答", required=decision == "returned", max_length=1000)
+        response = form_text(
+            form_name("answer", "response"), "回答", required=decision == "returned", max_length=1000
+        )
         confirmed_due = None
         if decision == "accepted" and item["kind"] == "confirmation":
             confirmed_due = form_date("confirmed_due_date", "回答納期")

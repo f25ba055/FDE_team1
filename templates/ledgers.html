@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% set active_tab = 'ledgers' %}
+{% block title %}台帳 {{ sheet.name }}{% endblock %}
+
+{% block content %}
+{% set letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' %}
+<section class="excel">
+    <div class="excel-bar">
+        <span class="excel-cell-name">A1</span>
+        <span class="excel-formula">{{ sheet.headers[0] if sheet.headers else '' }}</span>
+        <button type="button" class="excel-print no-print" data-print>印刷</button>
+    </div>
+
+    <div class="excel-grid-wrap">
+    <table class="excel-grid">
+        <thead>
+            <tr>
+                <th class="corner"></th>
+                {% for header in sheet.headers %}<th>{{ letters[loop.index0] }}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <th class="row-no">1</th>
+                {% for header in sheet.headers %}<td class="header-cell">{{ header }}</td>{% endfor %}
+            </tr>
+            {% for row in sheet.rows %}
+            <tr>
+                <th class="row-no">{{ loop.index + 1 }}</th>
+                {% for value in row %}
+                    <td class="{% if value is number %}num{% endif %}">{{ value if value is not none else '' }}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            {# Excelらしく、下に空の行を少し出しておく #}
+            {% for i in range(5) %}
+            <tr>
+                <th class="row-no">{{ sheet.rows | length + 2 + i }}</th>
+                {% for header in sheet.headers %}<td></td>{% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <nav class="excel-sheets no-print" aria-label="台帳の切り替え">
+        {% for s in sheets %}
+            <a href="/ledgers?sheet={{ s.key }}" class="{% if s.key == sheet.key %}active{% endif %}">{{ s.name }}</a>
+        {% endfor %}
+    </nav>
+</section>
+{% endblock %}

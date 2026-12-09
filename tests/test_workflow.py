@@ -134,6 +134,8 @@ class WorkflowTest(TestCase):
         self.confirm_due(project)
         self.progress(project, "quote", approval="not_required")
         self.assertIn("受注登録", self.client.get(project).text)
+        self.assertIn("見積承認（対象外）", self.client.get(project).text)
+        self.assertIn("<td>対象外</td>", self.client.get("/flow").text)
 
     def test_invalid_form_data_and_other_departments_cannot_change_project(self):
         self.post("/projects", 400, **dict(self.fields, quantity="0"))
@@ -156,3 +158,49 @@ class WorkflowTest(TestCase):
                 self.post(f"/requests/{invalid_id}/answer", 404)
         response = self.post("/department", department="production", project_id=str(2**63))
         self.assertEqual(response.location, "/")
+
+    def test_ui_field_names_and_navigation_use_stored_data(self):
+        response = self.post(
+            "/projects", customer_name="画面確認用顧客", product="画面確認用冊子",
+            spec="A4 中綴じ", quantity="200", due_date="2027-01-20", note="表紙のみカラー",
+        )
+        project = response.location
+        self.assertIn("表紙のみカラー", self.client.get(project).text)
+        for path in ("/work", "/flow", "/schedule", "/ledgers", f"{project}/work_order"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
+        self.assertIn("画面確認用冊子", self.client.get("/schedule").text)
+        self.assertIn("表紙のみカラー", self.client.get("/ledgers?sheet=intake").text)
+        self.assertIn("A4 中綴じ", self.client.get(f"{project}/work_order").text)
+        response = self.post("/department", department="制作", page="requests_page")
+        self.assertEqual(response.location, "/requests")
+        self.assertIn("画面確認用冊子", self.client.get("/requests").text)
+        self.post(self.pending(project), result="answered", confirmed_due_date="2027-01-21")
+        self.assertIn("2027-01-21", self.client.get("/ledgers?sheet=intake").text)
+        self.assertEqual(self.client.get("/ledgers?sheet=unknown").status_code, 404)
+
+    def test_existing_database_gains_note_without_resetting_its_projects(self):
+        previous_database = self.database.parent / "previous.db"
+        db = open_database(previous_database)
+        try:
+            db.executescript("""
+                CREATE TABLE projects (
+                    id INTEGER PRIMARY KEY, customer TEXT NOT NULL, product TEXT NOT NULL,
+                    specifications TEXT NOT NULL, quantity INTEGER NOT NULL, requested_due_date TEXT NOT NULL,
+                    order_number TEXT, delivery_address TEXT, revision INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO projects (id, customer, product, specifications, quantity, requested_due_date)
+                VALUES (10, '以前の顧客', '以前の案件', 'A4', 50, '2027-01-10');
+            """)
+        finally:
+            db.close()
+        config = dict(self.config, DATABASE=previous_database, SEED_DEMO_DATA=False)
+        for _ in range(2):
+            client = create_app(config).test_client()
+            self.assertIn("以前の案件", client.get("/ledgers").text)
+        db = open_database(previous_database)
+        try:
+            self.assertEqual([tuple(row) for row in db.execute("SELECT id, note FROM projects")], [(10, "")])
+        finally:
+            db.close()

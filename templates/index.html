@@ -1,39 +1,79 @@
 {% extends "base.html" %}
-{% block title %}案件一覧{% endblock %}
+{% from "macros.html" import flow_bar %}
+{% set active_tab = 'home' %}
+{% block title %}ホーム{% endblock %}
+
 {% block content %}
-  <h1>案件一覧</h1>
-  {% if projects %}
-    <table>
-      <thead><tr><th>案件 ID</th><th>顧客</th><th>商品</th><th>希望納期</th><th>現在の工程</th><th>担当部署</th></tr></thead>
-      <tbody>
-        {% for item in projects %}
-          <tr>
-            <td><a href="{{ url_for('workflow.detail', project_id=item.id) }}">#{{ item.id }}</a></td>
-            <td>{{ item.customer }}</td>
-            <td>{{ item.product }}</td>
-            <td>{{ item.requested_due_date }}</td>
-            <td>
-              {% if item.step %}
-                {{ steps[item.step][0] }}（{{ '進行中' if item.process_status == 'in_progress' else '対応待ち' }}）
-              {% else %}
-                納品完了
-              {% endif %}
-            </td>
-            <td>{{ departments[item.owner] if item.owner else '—' }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p>案件がありません。</p>
-  {% endif %}
-  {% if department == 'sales' %}
-    <section>
-      <h2>見積依頼の登録</h2>
-      <form method="post" action="{{ url_for('workflow.create_project') }}">
-        {% include 'project_fields.html' %}
-        <button type="submit">登録して制作に納期確認を依頼</button>
-      </form>
+<div class="home-grid">
+
+    {# ===== 1. 自部署あての通知 ===== #}
+    <section class="card notice">
+        <h2>{{ current_department }}あての通知 <span class="count">{{ pending_requests | length }}</span></h2>
+        {% if pending_requests %}
+        <ul class="notice-list">
+            {% for req in pending_requests %}
+            <li>
+                <span class="req-status req-未対応">{{ req.type }}</span>
+                <a href="/projects/{{ req.project_id }}">{{ req.customer_name }} {{ req.product }}</a>
+                <span class="hint">{{ req.from_department }}から / {{ req.created_at }} UTC</span>
+                <div class="notice-content">{{ req.message }}</div>
+            </li>
+            {% endfor %}
+        </ul>
+        <p><a href="/requests">確認・承認依頼の画面で回答する →</a></p>
+        {% else %}
+        <p class="empty">未対応の依頼はありません。</p>
+        {% endif %}
     </section>
-  {% endif %}
+
+    {# ===== 2. 自部署の作業になっている案件 ===== #}
+    <section class="card mine-card">
+        {% if department == 'sales' %}
+        <p><a class="button primary" href="{{ url_for('workflow.work') }}#register">見積依頼を登録</a></p>
+        {% endif %}
+        <h2>{{ current_department }}の作業になっている案件 <span class="count">{{ my_projects | length }}</span></h2>
+        {% if my_projects %}
+            {% for project in my_projects %}
+            <div class="project-row">
+                <div class="project-head">
+                    <b>{{ project.customer_name }} {{ project.product }}</b>
+                    <span class="status">{{ project.status }}</span>
+                    <span class="hint">納期 {{ project.due_date }}</span>
+                    <a class="button primary" href="/projects/{{ project.id }}">作業する</a>
+                </div>
+                {% if project.waiting %}<p class="waiting">対応待ち: {{ project.waiting }}</p>{% endif %}
+                {{ flow_bar(flow_steps, project.step_index, project.skipped_step) }}
+            </div>
+            {% endfor %}
+        {% else %}
+        <p class="empty">いま{{ current_department }}の作業になっている案件はありません。</p>
+        {% endif %}
+    </section>
+</div>
+
+{# ===== 3. それ以外の案件の進捗(見るだけ) ===== #}
+<section class="card">
+    <h2>ほかの部署で進行中の案件</h2>
+    {% if other_projects %}
+    <table class="list">
+        <thead>
+            <tr><th>顧客名</th><th>商品</th><th>納期</th><th>いま対応している部署</th><th>進捗</th></tr>
+        </thead>
+        <tbody>
+            {% for project in other_projects %}
+            <tr>
+                <td>{{ project.customer_name }}</td>
+                <td><a href="{{ url_for('workflow.detail', project_id=project.id) }}">{{ project.product }}</a></td>
+                <td>{{ project.due_date }}</td>
+                <td><span class="dept dept-{{ project.department }}">{{ project.department }}</span> {{ project.status }}</td>
+                <td>{{ flow_bar(flow_steps, project.step_index, project.skipped_step) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">ほかに進行中の案件はありません。</p>
+    {% endif %}
+    <p class="hint">すべての案件の流れは <a href="/flow">全体フロー</a> で確認できます。</p>
+</section>
 {% endblock %}

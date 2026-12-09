@@ -1,0 +1,274 @@
+/* style.css — 見た目
+   部署の色は業務フロー図に合わせている: 営業=青 / 制作=紫 / 経理=茶 / 出荷=緑 */
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: #edf2f6;
+    color: #172d48;
+    font: 14px/1.6 "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+}
+
+a { color: #2f5f9e; }
+button, input, select, textarea { font: inherit; }
+
+h1 { margin: 0 0 12px; font-size: 20px; }
+h2 { margin: 0 0 10px; font-size: 16px; }
+h3 { margin: 18px 0 6px; font-size: 14px; }
+.sub { margin-left: 6px; font-size: 15px; font-weight: normal; }
+
+
+/* ---- ヘッダー ---- */
+
+.app-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 24px;
+    padding: 10px 24px;
+    background: #203752;
+    color: #fff;
+}
+.app-title { color: #fff; font-size: 18px; font-weight: bold; text-decoration: none; }
+.app-title { margin-right: auto; }
+.app-title small { margin-left: 8px; font-size: 12px; font-weight: normal; opacity: .7; }
+.department-switch label { display: flex; align-items: center; gap: 8px; }
+
+.count {
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 10px;
+    background: #c9302c;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+
+/* ---- 本文 ---- */
+
+main { max-width: 1100px; margin: 0 auto; padding: 18px 24px 48px; }
+
+.card {
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    border: 1px solid #c9d4e1;
+    border-radius: 8px;
+    background: #fff;
+    overflow-x: auto;
+}
+
+.breadcrumb { margin: 0 0 8px; font-size: 12px; }
+.detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.detail-head h1 { margin: 0; }
+.owner { margin-left: 8px; color: #5a6b80; font-size: 12px; font-weight: normal; }
+.hint { color: #5a6b80; font-size: 12px; }
+.empty { color: #8796a8; }
+
+.flash { margin: 0 0 12px; padding: 8px 12px; border: 1px solid #9cc5a6; border-radius: 6px; background: #eef8f0; color: #22633a; }
+.flash.error { border-color: #e3a19b; background: #fff1f0; color: #8a2a20; }
+
+
+/* ---- 表 ---- */
+
+table.list, table.kv { width: 100%; border-collapse: collapse; }
+.list th, .list td, .kv th, .kv td { padding: 5px 8px; border: 1px solid #d5dde8; text-align: left; vertical-align: top; }
+.list th { background: #f3f6fa; white-space: nowrap; }
+.list tr.mine td { background: #fffbea; }
+.kv th { width: 9em; background: #f3f6fa; font-weight: normal; color: #4a5d75; }
+.num { text-align: right; }
+
+
+/* ---- フォーム ---- */
+
+input, select, textarea { padding: 5px 8px; border: 1px solid #a8b6c7; border-radius: 4px; background: #fff; color: #172d48; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 14px; margin: 10px 0; }
+.form-grid .wide { grid-column: 1 / -1; }
+.form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 10px 0; }
+.form-grid label, .form-row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #4a5d75; }
+.form-row .grow { flex: 1; min-width: 240px; }
+form.inline { margin: 0; }
+
+.buttons { display: flex; gap: 8px; }
+button {
+    padding: 6px 14px;
+    border: 1px solid #8094ad;
+    border-radius: 5px;
+    background: #fff;
+    color: #172d48;
+    cursor: pointer;
+    white-space: nowrap;
+}
+button:hover { background: #f1f5fa; }
+button.primary { border-color: #2f5f9e; background: #2f5f9e; color: #fff; font-weight: bold; }
+button.primary:hover { background: #244c80; }
+
+
+/* ---- 状態・部署のバッジ ---- */
+
+.status, .dept, .req-status {
+    display: inline-block;
+    padding: 0 10px;
+    border: 1px solid #a0a8b3;
+    border-radius: 12px;
+    background: #eef0f3;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.dept-営業 { border-color: #3769a8; background: #e2eeff; color: #1f4f8f; }
+.dept-制作 { border-color: #7256a9; background: #ece7ff; color: #533b85; }
+.dept-経理 { border-color: #9d6933; background: #fff0d7; color: #7a4d1f; }
+.dept-出荷 { border-color: #348263; background: #ddf8e9; color: #22634a; }
+.req-未対応 { border-color: #c9302c; background: #fdecea; color: #a12622; font-weight: bold; }
+.req-差し戻し { border-color: #9d6933; background: #fff0d7; color: #7a4d1f; }
+
+
+/* ---- 確認・承認依頼 ---- */
+
+.request { margin-bottom: 12px; padding: 10px 14px; border: 1px solid #d5dde8; border-radius: 6px; }
+.request.pending { border-left: 5px solid #e0a800; background: #fffbea; }
+.request-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.request p { margin: 6px 0; }
+.request-content { white-space: pre-wrap; }
+.answer { color: #2d4a6b; }
+
+
+/* ---- 電子作業指示書 ---- */
+
+.work-order { border-top: 4px solid #7256a9; }
+
+
+/* ---- タブ ---- */
+
+.tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 24px; background: #203752; }
+.tabs a {
+    padding: 8px 16px;
+    border-radius: 6px 6px 0 0;
+    background: #34506f;
+    color: #dfe7f1;
+    text-decoration: none;
+}
+.tabs a:hover { background: #3f5f83; color: #fff; }
+.tabs a.active { background: #edf2f6; color: #172d48; font-weight: bold; }
+
+/* ボタンの見た目のリンク(「作業する」など) */
+a.button {
+    display: inline-block;
+    padding: 5px 14px;
+    border: 1px solid #8094ad;
+    border-radius: 5px;
+    background: #fff;
+    color: #172d48;
+    text-decoration: none;
+    white-space: nowrap;
+}
+a.button.primary { border-color: #2f5f9e; background: #2f5f9e; color: #fff; font-weight: bold; }
+
+
+/* ---- ホーム ---- */
+
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .home-grid { grid-template-columns: 1fr; } }
+.notice { border-top: 4px solid #c9302c; }
+.mine-card { border-top: 4px solid #e0a800; }
+.notice-list { margin: 0; padding: 0; list-style: none; }
+.notice-list li { padding: 8px 0; border-bottom: 1px solid #e1e7ef; }
+.notice-content { margin-top: 2px; white-space: pre-wrap; }
+.project-row { padding: 10px 0; border-bottom: 1px solid #e1e7ef; }
+.project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.project-head .button { margin-left: auto; }
+.waiting { margin: 4px 0; color: #8a5a00; font-size: 13px; }
+
+
+/* ---- フローの進み具合(macros.html の flow_bar) ---- */
+
+.flow-bar { display: flex; flex-wrap: wrap; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
+.flow-bar li {
+    padding: 1px 8px;
+    border-radius: 3px;
+    background: #eef1f5;
+    color: #8796a8;
+    font-size: 11px;
+    white-space: nowrap;
+}
+.flow-bar li.done { background: #d9e6f5; color: #2f5f9e; }
+.flow-bar li.current { background: #e0a800; color: #fff; font-weight: bold; }
+
+
+/* ---- 全体フロー ---- */
+
+.flow-board { border-collapse: collapse; font-size: 12px; }
+.flow-board th, .flow-board td { padding: 6px 8px; border: 1px solid #d5dde8; text-align: center; white-space: nowrap; }
+.flow-board thead th { background: #f3f6fa; }
+.flow-board tbody th { text-align: left; font-weight: normal; }
+.flow-board td.done { color: #2f5f9e; background: #f3f8fd; }
+.flow-board td.current { font-weight: bold; }
+.flow-board tr.mine th { border-left: 4px solid #e0a800; }
+
+
+/* ---- 工程表 ---- */
+
+.schedule-wrap { overflow-x: auto; }
+.schedule { border-collapse: collapse; font-size: 12px; }
+.schedule th, .schedule td { padding: 4px 6px; border: 1px solid #d5dde8; text-align: center; white-space: nowrap; }
+.schedule thead th { background: #f3f6fa; font-weight: normal; }
+.schedule tbody td:first-child { text-align: left; }
+.schedule tr.mine td:nth-child(-n+4) { font-weight: bold; }
+.schedule .holiday { background: #f7eeee; }
+.schedule td.mark { min-width: 46px; padding: 2px; }
+.schedule td.mark span { display: block; padding: 2px 0; border-radius: 3px; font-size: 11px; }
+.mark-予定 span   { background: #dde7f5; color: #2f5f9e; }
+.mark-作業中 span { background: #e0a800; color: #fff; font-weight: bold; }
+.mark-完了 span   { background: #cfe8d6; color: #22633a; }
+
+
+/* ---- Excel表示(台帳・作業指示書) ---- */
+
+.excel { border: 1px solid #b9c3ce; background: #fff; font-family: "Yu Gothic UI", Meiryo, sans-serif; font-size: 13px; }
+.excel-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #d4d4d4; background: #f7f7f7; }
+.excel-cell-name { min-width: 60px; padding: 1px 6px; border: 1px solid #c8c8c8; background: #fff; }
+.excel-formula { flex: 1; padding: 1px 6px; border: 1px solid #c8c8c8; background: #fff; }
+.excel-grid-wrap { overflow: auto; max-height: 70vh; }
+.excel-grid { border-collapse: collapse; }
+.excel-grid th, .excel-grid td { height: 24px; padding: 2px 6px; border: 1px solid #d4d4d4; white-space: nowrap; }
+.excel-grid thead th, .excel-grid .row-no, .excel-grid .corner {
+    min-width: 36px;
+    background: #f0f0f0;
+    color: #555;
+    font-weight: normal;
+    text-align: center;
+}
+.excel-grid td { min-width: 90px; }
+.excel-grid .header-cell { background: #e2efda; font-weight: bold; }
+.excel-sheets { display: flex; gap: 2px; padding: 0 8px; border-top: 1px solid #d4d4d4; background: #f0f0f0; }
+.excel-sheets a { padding: 4px 14px; border: 1px solid #d4d4d4; border-top: 0; background: #e8e8e8; color: #333; text-decoration: none; }
+.excel-sheets a.active { background: #fff; color: #217346; font-weight: bold; border-bottom: 2px solid #217346; }
+
+.print-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.work-order-sheet { padding-bottom: 8px; }
+.work-order-sheet .hint { margin: 8px; }
+.form-sheet td { min-width: 160px; }
+.form-sheet td:last-child { min-width: 360px; }
+.form-sheet .sheet-title { font-size: 18px; font-weight: bold; }
+.form-sheet .label-cell { background: #f7f7f7; }
+.form-sheet .handwrite td { height: 40px; }
+
+
+/* ---- 印刷: ヘッダー・タブ・ボタンを隠して中身だけ出す ---- */
+
+@media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    main { max-width: none; padding: 0; }
+    .card, .excel { border: 0; }
+    .excel-grid-wrap { max-height: none; overflow: visible; }
+    .excel-bar { display: none; }
+    /* Excelと同じく、列記号(A,B…)と行番号は印刷しない */
+    .excel-grid thead, .excel-grid .row-no { display: none; }
+}
+
+.multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mark-登録 span { background: #dde7f5; color: #2f5f9e; }
+.mark-開始 span { background: #e0a800; color: #fff; font-weight: bold; }
+.excel-sheets { flex-wrap: wrap; }

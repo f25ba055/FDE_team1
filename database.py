@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS projects (
     requested_due_date TEXT NOT NULL,
     order_number TEXT,
     delivery_address TEXT,
+    note TEXT NOT NULL DEFAULT '',
     revision INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -97,8 +98,11 @@ def write_transaction(db):
 def init_db(seed_project):
     db = get_db()
     db.executescript(SCHEMA)
-    if current_app.config["SEED_DEMO_DATA"]:
-        with write_transaction(db):
+    with write_transaction(db):
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(projects)")}
+        if "note" not in columns:
+            db.execute("ALTER TABLE projects ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        if current_app.config["SEED_DEMO_DATA"]:
             marker = db.execute(
                 "INSERT OR IGNORE INTO initial_data (name) VALUES (?)", ("demo",)
             )

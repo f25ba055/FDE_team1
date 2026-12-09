@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% set active_tab = 'schedule' %}
+{% block title %}工程表{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>工程表</h1>
+    <p class="hint">案件の最新版について、直近7日間の登録・開始・完了の実績を表示します（UTC）。</p>
+
+    {% if rows %}
+    <div class="schedule-wrap">
+    <table class="schedule">
+        <thead>
+            <tr>
+                <th>案件</th>
+                <th>工程</th>
+                <th>担当部署</th>
+                <th>進捗</th>
+                {% for day in days %}
+                    <th class="{% if day.holiday %}holiday{% endif %}">{{ day.label }}<br>{{ day.weekday }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr class="{% if row.department == current_department %}mine{% endif %}">
+                <td><a href="/projects/{{ row.project_id }}">{{ row.customer_name }}</a><br><span class="hint">{{ row.product }}</span></td>
+                <td>{{ row.process_name }}</td>
+                <td><span class="dept dept-{{ row.department }}">{{ row.department }}</span></td>
+                <td>{{ row.status }}</td>
+                {% for mark in row.marks %}
+                    <td class="mark mark-{{ mark }} {% if days[loop.index0].holiday %}holiday{% endif %}">{% if mark %}<span>{{ mark }}</span>{% endif %}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="empty">工程はまだありません。</p>
+    {% endif %}
+</section>
+{% endblock %}
