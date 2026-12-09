@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}案件一覧{% endblock %}
+{% block content %}
+  <h1>案件一覧</h1>
+  {% if projects %}
+    <table>
+      <thead><tr><th>案件 ID</th><th>顧客</th><th>商品</th><th>希望納期</th><th>現在の工程</th><th>担当部署</th></tr></thead>
+      <tbody>
+        {% for item in projects %}
+          <tr>
+            <td><a href="{{ url_for('workflow.detail', project_id=item.id) }}">#{{ item.id }}</a></td>
+            <td>{{ item.customer }}</td>
+            <td>{{ item.product }}</td>
+            <td>{{ item.requested_due_date }}</td>
+            <td>
+              {% if item.step %}
+                {{ steps[item.step][0] }}（{{ '進行中' if item.process_status == 'in_progress' else '対応待ち' }}）
+              {% else %}
+                納品完了
+              {% endif %}
+            </td>
+            <td>{{ departments[item.owner] if item.owner else '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>案件がありません。</p>
+  {% endif %}
+  {% if department == 'sales' %}
+    <section>
+      <h2>見積依頼の登録</h2>
+      <form method="post" action="{{ url_for('workflow.create_project') }}">
+        {% include 'project_fields.html' %}
+        <button type="submit">登録して制作に納期確認を依頼</button>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

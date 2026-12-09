@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% from "request_summary.html" import request_summary with context %}
+{% block title %}案件 #{{ project.id }}{% endblock %}
+{% block content %}
+  <h1>案件 #{{ project.id }} {{ project.product }}</h1>
+  {% if process %}
+    <p>現在の工程 {{ steps[process.step][0] }} ／ {{ departments[owner] }}{{ 'が進行中' if process.status == 'in_progress' else 'の対応待ち' }}</p>
+  {% else %}
+    <p>納品完了</p>
+  {% endif %}
+
+  <section>
+    <h2>電子作業指示書</h2>
+    {% if process and process.step in ('due', 'quote', 'approval', 'order') %}
+      <p>受注登録前の内容です。</p>
+    {% endif %}
+    <dl>
+      <dt>顧客名</dt><dd>{{ project.customer }}</dd>
+      <dt>商品</dt><dd>{{ project.product }}</dd>
+      <dt>仕様（用紙・加工など）</dt><dd class="multiline">{{ project.specifications }}</dd>
+      <dt>数量</dt><dd>{{ project.quantity }}</dd>
+      <dt>希望納期</dt><dd>{{ project.requested_due_date }}</dd>
+      <dt>回答納期</dt><dd>{{ confirmed_due.confirmed_due_date if confirmed_due else '回答待ち' }}</dd>
+      {% if not process or process.step in ('production', 'shipping', 'delivery') %}
+        <dt>注文番号</dt><dd>{{ project.order_number }}</dd>
+        <dt>納品先</dt><dd>{{ project.delivery_address }}</dd>
+      {% endif %}
+    </dl>
+  </section>
+
+  {% if shipment %}
+    <section>
+      <h2>出荷実績</h2>
+      <dl>
+        <dt>出荷日</dt><dd>{{ shipment.shipped_on }}</dd>
+        <dt>出荷数量</dt><dd>{{ shipment.quantity }}</dd>
+        {% if shipment.carrier %}
+          <dt>配送業者</dt><dd>{{ shipment.carrier }}</dd>
+        {% endif %}
+        {% if shipment.tracking_number %}
+          <dt>追跡番号</dt><dd>{{ shipment.tracking_number }}</dd>
+        {% endif %}
+      </dl>
+    </section>
+  {% endif %}
+
+  {% if current_request and current_request.status == 'pending' and department == current_request.recipient %}
+    <section>
+      <h2>依頼に回答</h2>
+      <p class="multiline">{{ current_request.message }}</p>
+      <form method="post" action="{{ url_for('workflow.answer_request', request_id=current_request.id) }}">
+        {% if current_request.kind == 'confirmation' %}
+          <p><label>回答納期（納期を回答する場合は必須）
+            <input type="date" name="confirmed_due_date" value="{{ project.requested_due_date }}">
+          </label></p>
+        {% endif %}
+        <p><label>回答・差し戻し理由（差し戻しの場合は必須）<br>
+          <textarea name="response" rows="3" maxlength="1000"></textarea>
+        </label></p>
+        <button name="decision" value="accepted">{{ '納期を回答' if current_request.kind == 'confirmation' else '承認' }}</button>
+        <button name="decision" value="returned">差し戻す</button>
+      </form>
+    </section>
+  {% elif process and department == owner %}
+    <section>
+      <h2>進捗の更新</h2>
+      <form method="post" action="{{ url_for('workflow.update_progress', project_id=project.id) }}">
+        <input type="hidden" name="process_id" value="{{ process.id }}">
+        {% if process.step == 'due' %}
+          <input type="hidden" name="request_id" value="{{ current_request.id }}">
+          <p><label>再依頼の内容<br><textarea name="message" rows="3" maxlength="1000" required></textarea></label></p>
+          <button name="action" value="retry_due">納期確認を再依頼</button>
+        {% elif process.step == 'quote' %}
+          <p><label>値引き承認の要否
+            <select name="approval" required>
+              <option value="">選択してください</option>
+              <option value="not_required">不要</option>
+              <option value="required">必要</option>
+            </select>
+          </label></p>
+          <p><label>承認依頼の内容（承認が必要な場合は必須）<br>
+            <textarea name="message" rows="3" maxlength="1000"></textarea>
+          </label></p>
+          <button name="action" value="quote">見積の処理を進める</button>
+        {% elif process.step == 'order' %}
+          <p><label>注文番号 <input name="order_number" value="{{ project.order_number or '' }}" maxlength="300" required></label></p>
+          <p><label>納品先 <input name="delivery_address" value="{{ project.delivery_address or '' }}" maxlength="300" required></label></p>
+          <button name="action" value="order">顧客の発注を確認して受注登録</button>
+        {% elif process.step == 'production' %}
+          {% if process.status == 'in_progress' %}
+            <button name="action" value="finish_production">印刷・加工を完了</button>
+          {% else %}
+            <button name="action" value="start_production">印刷・加工を開始</button>
+          {% endif %}
+        {% elif process.step == 'shipping' %}
+          <p><label>出荷数量 <input type="number" name="quantity" value="{{ project.quantity }}" min="1" max="{{ project.quantity }}" required></label></p>
+          <p><label>出荷日 <input type="date" name="shipped_on" value="{{ today }}" required></label></p>
+          <p><label>配送業者 <input name="carrier" maxlength="300"></label></p>
+          <p><label>追跡番号 <input name="tracking_number" maxlength="300"></label></p>
+          <button name="action" value="ship">出荷を登録</button>
+        {% elif process.step == 'delivery' %}
+          <button name="action" value="deliver">顧客への納品を確認</button>
+        {% endif %}
+      </form>
+    </section>
+  {% endif %}
+
+  {% if department == 'sales' and process and not shipment %}
+    <section>
+      <details>
+        <summary>案件情報を編集</summary>
+        <p>内容を変更すると、制作の納期確認からやり直します。</p>
+        <form method="post" action="{{ url_for('workflow.edit_project', project_id=project.id) }}">
+          <input type="hidden" name="revision" value="{{ project.revision }}">
+          {% include 'project_fields.html' %}
+          <button type="submit">変更して納期確認を依頼</button>
+        </form>
+      </details>
+    </section>
+  {% endif %}
+
+  <section>
+    <h2>確認・承認の履歴</h2>
+    {% for item in project_requests %}
+      {{ request_summary(item, project.revision) }}
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>工程履歴</h2>
+    <table>
+      <thead><tr><th>案件の版</th><th>工程</th><th>状態</th><th>登録日時</th><th>開始日時</th><th>終了日時</th></tr></thead>
+      <tbody>
+        {% set states = {'waiting': '対応待ち', 'in_progress': '進行中', 'completed': '完了', 'superseded': '仕様変更で終了'} %}
+        {% for item in history %}
+          <tr>
+            <td>{{ item.revision }}</td>
+            <td>{{ steps[item.step][0] }}</td>
+            <td>{{ states[item.status] }}</td>
+            <td>{{ item.created_at }} UTC</td>
+            <td>{{ item.started_at ~ ' UTC' if item.started_at else '—' }}</td>
+            <td>{{ item.finished_at ~ ' UTC' if item.finished_at else '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

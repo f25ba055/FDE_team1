@@ -1,0 +1,14 @@
+{% macro request_summary(item, revision) %}
+  {% set states = {'pending': '対応待ち', 'accepted': '回答済み', 'returned': '差し戻し', 'superseded': '仕様変更で終了'} %}
+  <p>
+    {{ '納期確認' if item.kind == 'confirmation' else '見積承認' }} ／
+    {{ departments[item.sender] }} → {{ departments[item.recipient] }} ／
+    {{ '承認済み' if item.kind == 'approval' and item.status == 'accepted' else states[item.status] }}
+    {% if item.revision != revision %}（旧版 {{ item.revision }}）{% endif %}
+    <br>依頼日時 {{ item.created_at }} UTC
+    {% if item.answered_at %}<br>回答日時 {{ item.answered_at }} UTC{% endif %}
+    {% if item.confirmed_due_date %}<br>回答納期 {{ item.confirmed_due_date }}{% endif %}
+  </p>
+  <p class="multiline">{{ item.message }}</p>
+  {% if item.response %}<p class="multiline">{{ item.response }}</p>{% endif %}
+{% endmacro %}

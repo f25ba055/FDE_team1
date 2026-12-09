@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "request_summary.html" import request_summary with context %}
+{% block title %}確認・承認依頼{% endblock %}
+{% block content %}
+  <h1>{{ departments[department] }}の確認・承認依頼</h1>
+  {% for item in project_requests %}
+    <article>
+      <h2><a href="{{ url_for('workflow.detail', project_id=item.project_id) }}">案件 #{{ item.project_id }} {{ item.product }}</a></h2>
+      {{ request_summary(item, item.current_revision) }}
+    </article>
+  {% else %}
+    <p>確認・承認依頼はありません。</p>
+  {% endfor %}
+{% endblock %}
